@@ -65,12 +65,20 @@ PrefabInstance:
       value: -0.38354504
       objectReference: {fileID: 0}
     - target: {fileID: -4006013569806415619, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.99931127
+      objectReference: {fileID: 0}
+    - target: {fileID: -4006013569806415619, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.0023641323
+      value: 0.0023642124
+      objectReference: {fileID: 0}
+    - target: {fileID: -4006013569806415619, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.036908824
       objectReference: {fileID: 0}
     - target: {fileID: -4006013569806415619, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
       propertyPath: m_LocalRotation.z
-      value: -0.0030418083
+      value: -0.0030419112
       objectReference: {fileID: 0}
     - target: {fileID: -923894916219005284, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
       propertyPath: m_LocalRotation.x
@@ -84,6 +92,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: P_Inspecteur_SAAQ
       objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+      propertyPath: m_TagString
+      value: Ennemi
+      objectReference: {fileID: 0}
     - target: {fileID: 5866666021909216657, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
       propertyPath: m_Controller
       value: 
@@ -95,5 +107,103 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6165012538229472977}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1783125848739618064}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3670378983313598215}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5537833377972411147}
   m_SourcePrefab: {fileID: 100100000, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+--- !u!1 &491744817158159161 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 0723556fcdfaadd4f899fea095199379, type: 3}
+  m_PrefabInstance: {fileID: 725764122072106600}
+  m_PrefabAsset: {fileID: 0}
+--- !u!136 &6165012538229472977
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 491744817158159161}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.35
+  m_Height: 1.8
+  m_Direction: 1
+  m_Center: {x: 0, y: 0.9, z: 0}
+--- !u!195 &1783125848739618064
+NavMeshAgent:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 491744817158159161}
+  m_Enabled: 1
+  m_AgentTypeID: 0
+  m_Radius: 0.35
+  m_Speed: 3.5
+  m_Acceleration: 12
+  avoidancePriority: 50
+  m_AngularSpeed: 360
+  m_StoppingDistance: 1.2
+  m_AutoTraverseOffMeshLink: 1
+  m_AutoBraking: 1
+  m_AutoRepath: 1
+  m_Height: 1.8
+  m_BaseOffset: 0
+  m_WalkableMask: 4294967295
+  m_ObstacleAvoidanceType: 4
+--- !u!114 &3670378983313598215
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 491744817158159161}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08b3d32b711aeb74bb9088ccd224c716, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Sante
+  pointsDeVieMaximum: 100
+  pointsDeVieActuels: 0
+  estMort: 0
+--- !u!114 &5537833377972411147
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 491744817158159161}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60e5bd655629f134ea2b373448c253f0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::IntelligenceEnnemi
+  typeEnnemi: 2
+  estActif: 1
+  etatEnnemi: 0
+  pointsDePatrouille: []
+  rayonErrance: 8
+  tempsAttentePatrouille: 2
+  prefabProjectile: {fileID: 7318866093089809711, guid: eca99fb85b30a4441ad77ed04a6695cb, type: 3}
+  pointDeTir: {fileID: 0}
+  generateurRenforts: {fileID: 0}
