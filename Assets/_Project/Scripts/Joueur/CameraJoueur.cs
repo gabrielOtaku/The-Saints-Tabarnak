@@ -1,8 +1,7 @@
 using UnityEngine;
 using Unity.Cinemachine;
 
-// Contrôle la caméra de 3e personne avec la souris.
-// À mettre sur CM_Joueur_3ePersonne (CinemachineCamera + CinemachineOrbitalFollow).
+// Caméra de 3e personne à la souris. À mettre sur CM_Joueur_3ePersonne (CinemachineCamera + CinemachineOrbitalFollow).
 public class CameraJoueur : MonoBehaviour
 {
     [Header("Sensibilité de la souris")]
@@ -22,18 +21,11 @@ public class CameraJoueur : MonoBehaviour
 
     private void Update()
     {
-        // On ignore le clavier et la souris quand on n'est pas en train de jouer (menu, pause, fin)
-        if (GestionnaireJeu.instance != null && GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu)
+        if (GestionnaireJeu.instance != null && (GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu || GestionnaireJeu.instance.interfaceOuverte))
         {
             return;
         }
-        if (orbitalFollow == null)
-        {
-            return;
-        }
-
-        // La caméra ne bouge pas en pause ou dans les menus
-        if (Time.timeScale == 0f)
+        if (orbitalFollow == null || Time.timeScale == 0f)
         {
             return;
         }
@@ -41,11 +33,10 @@ public class CameraJoueur : MonoBehaviour
         float sourisX = Input.GetAxis("Mouse X");
         float sourisY = Input.GetAxis("Mouse Y");
 
-        // Rotation autour du joueur (gauche / droite)
         float nouvelleValeurHorizontale = orbitalFollow.HorizontalAxis.Value + sourisX * sensibiliteHorizontale;
         orbitalFollow.HorizontalAxis.Value = limiterAxe(nouvelleValeurHorizontale, orbitalFollow.HorizontalAxis.Range, orbitalFollow.HorizontalAxis.Wrap);
 
-        // Rotation haut / bas : souris vers le haut = on regarde vers le haut (valeur plus petite)
+        // Souris vers le haut = on regarde vers le haut (valeur plus petite)
         float deplacementVertical = -sourisY * sensibiliteVerticale;
         if (Parametres.inversionAxeY)
         {
@@ -55,7 +46,7 @@ public class CameraJoueur : MonoBehaviour
         orbitalFollow.VerticalAxis.Value = limiterAxe(nouvelleValeurVerticale, orbitalFollow.VerticalAxis.Range, orbitalFollow.VerticalAxis.Wrap);
     }
 
-    // Garde la valeur dans les limites de l'axe (ou la fait faire un tour complet si l'axe boucle)
+    // Garde la valeur dans les limites de l'axe, ou la fait boucler si l'axe fait le tour
     private float limiterAxe(float valeur, Vector2 limites, bool boucle)
     {
         if (boucle)

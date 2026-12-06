@@ -7,21 +7,30 @@ public class Sante : MonoBehaviour
     [Header("Vie")]
     [SerializeField] private float pointsDeVieMaximum = 100f;
 
-    // Vie actuelle (les autres scripts peuvent la lire, ex : le HUD)
+    [Header("Joueur")]
+    [Tooltip("Après un coup reçu, le joueur est invulnérable ce temps (en secondes)")]
+    [SerializeField] [Range(0f, 1f)] private float dureeInvulnerabiliteJoueur = 0.3f;
+
     public float pointsDeVieActuels;
     public bool estMort;
 
     private Animator animateur;
+    private float tempsFinInvulnerabilite;
 
     private void Awake()
     {
-        // On remplit la vie dans Awake pour que les autres scripts la trouvent déjà pleine dans Start
+        // Remplie dans Awake pour que les autres scripts la trouvent déjà pleine dans Start
         pointsDeVieActuels = pointsDeVieMaximum;
         estMort = false;
+        rafraichirAnimateur();
+    }
+
+    // Appelée quand on change de modèle (homme ou femme)
+    public void rafraichirAnimateur()
+    {
         animateur = GetComponentInChildren<Animator>();
     }
 
-    // Permet à IntelligenceEnnemi de changer la vie selon le type d'ennemi (optionnel)
     public void definirVieMaximum(float nouvelleVieMaximum)
     {
         pointsDeVieMaximum = nouvelleVieMaximum;
@@ -30,8 +39,13 @@ public class Sante : MonoBehaviour
 
     public void recevoirDegats(float quantiteDegats)
     {
-        // Un personnage déjà mort ne peut plus être blessé
         if (estMort)
+        {
+            return;
+        }
+
+        bool estJoueur = gameObject.CompareTag("Player");
+        if (estJoueur && Time.time < tempsFinInvulnerabilite)
         {
             return;
         }
@@ -42,12 +56,16 @@ public class Sante : MonoBehaviour
             pointsDeVieActuels = 0f;
         }
 
-        // Si le personnage survit, on joue l'animation de coup reçu
+        if (estJoueur)
+        {
+            tempsFinInvulnerabilite = Time.time + dureeInvulnerabiliteJoueur;
+        }
+
         if (pointsDeVieActuels > 0f)
         {
             if (animateur != null)
             {
-                animateur.SetTrigger("Touche");
+                if (animateurAParametre("Touche")) { animateur.SetTrigger("Touche"); }
             }
         }
         else
@@ -58,14 +76,12 @@ public class Sante : MonoBehaviour
 
     public void soigner(float quantiteSoin)
     {
-        // On ne soigne pas un mort
         if (estMort)
         {
             return;
         }
 
         pointsDeVieActuels = pointsDeVieActuels + quantiteSoin;
-        // On empêche de dépasser la vie maximum
         if (pointsDeVieActuels > pointsDeVieMaximum)
         {
             pointsDeVieActuels = pointsDeVieMaximum;
@@ -86,8 +102,10 @@ public class Sante : MonoBehaviour
     {
         estMort = true;
 
+        // Une des 3 animations de mort est choisie au hasard avant de lancer la mort
         if (animateur != null)
         {
+            if (animateurAParametre("TypeMort")) { animateur.SetInteger("TypeMort", Random.Range(0, 3)); }
             animateur.SetBool("Mort", true);
         }
 
@@ -103,14 +121,13 @@ public class Sante : MonoBehaviour
 
     private void mourirJoueur()
     {
-        // Le joueur ne doit plus bouger pendant l'animation de mort
         DeplacementJoueur deplacementJoueur = GetComponent<DeplacementJoueur>();
         if (deplacementJoueur != null)
         {
             deplacementJoueur.peutBouger = false;
         }
 
-        // On attend 2 secondes pour laisser voir l'animation avant l'écran de défaite
+        // On laisse 2 secondes pour voir l'animation avant l'écran de défaite
         Invoke("declencherDefaite", 2f);
     }
 
@@ -124,20 +141,22 @@ public class Sante : MonoBehaviour
 
     private void mourirEnnemi()
     {
-        // On prévient le gestionnaire de missions pour compter l'ennemi vaincu
+        IntelligenceEnnemi intelligenceEnnemi = GetComponent<IntelligenceEnnemi>();
+        if (intelligenceEnnemi != null && Portefeuille.instance != null)
+        {
+            Portefeuille.instance.ajouterArgent(intelligenceEnnemi.recompense);
+        }
+
         if (GestionnaireMissions.instance != null)
         {
             GestionnaireMissions.instance.ennemiElimine(gameObject);
         }
 
-        // On arrête l'intelligence de l'ennemi
-        IntelligenceEnnemi intelligenceEnnemi = GetComponent<IntelligenceEnnemi>();
         if (intelligenceEnnemi != null)
         {
             intelligenceEnnemi.enabled = false;
         }
 
-        // On arrête le déplacement automatique
         NavMeshAgent agentNavigation = GetComponent<NavMeshAgent>();
         if (agentNavigation != null)
         {
@@ -148,14 +167,25 @@ public class Sante : MonoBehaviour
             agentNavigation.enabled = false;
         }
 
-        // On désactive les colliders pour que les balles passent à travers le cadavre
+        // Colliders désactivés pour que les balles passent à travers le cadavre
         Collider[] collisionneurs = GetComponentsInChildren<Collider>();
         foreach (Collider collisionneur in collisionneurs)
         {
             collisionneur.enabled = false;
         }
 
-        // Le corps disparaît après 5 secondes
         Destroy(gameObject, 5f);
+    }
+
+    private bool animateurAParametre(string nomParametre)
+    {
+        foreach (AnimatorControllerParameter parametre in animateur.parameters)
+        {
+            if (parametre.name == nomParametre)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

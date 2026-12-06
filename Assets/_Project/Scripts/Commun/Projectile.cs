@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// Projectile qui avance tout droit (ex : contravention lancée par l'inspecteur SAAQ).
-// Le prefab doit avoir un Collider avec "Is Trigger" coché et un Rigidbody "Is Kinematic".
+// Le prefab doit avoir un Collider "Is Trigger" et un Rigidbody "Is Kinematic".
 public class Projectile : MonoBehaviour
 {
     public float degats = 10f;
@@ -9,34 +8,72 @@ public class Projectile : MonoBehaviour
     public float dureeDeVie = 5f;
     public string tagCible = "Player";
 
+    private bool dejaTouche;
+
     private void Start()
     {
-        // Si le projectile ne touche rien, il disparaît après quelques secondes
         Destroy(gameObject, dureeDeVie);
     }
 
     private void Update()
     {
-        // On avance tout droit dans la direction où le projectile regarde
-        transform.position = transform.position + transform.forward * vitesse * Time.deltaTime;
+        if (dejaTouche) { return; }
+
+        float distanceParcourue = vitesse * Time.deltaTime;
+
+        // Un rayon devant le projectile évite de traverser un mur mince quand il va vite
+        RaycastHit impactRayon;
+        if (Physics.Raycast(transform.position, transform.forward, out impactRayon, distanceParcourue, ~0, QueryTriggerInteraction.Ignore))
+        {
+            traiterContact(impactRayon.collider);
+            if (dejaTouche) { return; }
+        }
+
+        transform.position = transform.position + transform.forward * distanceParcourue;
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag(tagCible))
+        traiterContact(other);
+    }
+
+    private void traiterContact(Collider autreCollider)
+    {
+        if (dejaTouche || autreCollider == null) { return; }
+
+        Sante santeCible = autreCollider.GetComponentInParent<Sante>();
+        bool estLaCible = autreCollider.CompareTag(tagCible) || (santeCible != null && santeCible.CompareTag(tagCible));
+
+        if (estLaCible)
         {
-            // Le collider peut être sur un enfant, donc on cherche Sante vers le parent
-            Sante santeCible = other.GetComponentInParent<Sante>();
             if (santeCible != null)
             {
-                santeCible.recevoirDegats(degats);
+                santeCible.recevoirDegats(degatsAvecDifficulte());
             }
-            Destroy(gameObject);
+            detruireProjectile();
         }
-        else if (!other.isTrigger && !other.CompareTag("Ennemi"))
+        else if (!autreCollider.isTrigger && !estUnEnnemi(autreCollider))
         {
-            // On a touché un mur ou le sol : le projectile disparaît
-            Destroy(gameObject);
+            detruireProjectile();
         }
+    }
+
+    // La difficulté ne change que les projectiles lancés contre le joueur
+    private float degatsAvecDifficulte()
+    {
+        if (tagCible == "Player") { return degats * GestionnaireAttaques.multiplicateurDifficulte; }
+        return degats;
+    }
+
+    private bool estUnEnnemi(Collider autreCollider)
+    {
+        if (autreCollider.CompareTag("Ennemi")) { return true; }
+        return autreCollider.GetComponentInParent<IntelligenceEnnemi>() != null;
+    }
+
+    private void detruireProjectile()
+    {
+        dejaTouche = true;
+        Destroy(gameObject);
     }
 }

@@ -7,11 +7,11 @@ public enum EtatJeu { Menu, Jeu, Pause, Fin }
 // Chef d'orchestre du jeu : états, pause, victoire, défaite, retour au menu
 public class GestionnaireJeu : MonoBehaviour
 {
-    // Accès simple depuis les autres scripts
     public static GestionnaireJeu instance;
 
     public EtatJeu etatActuel;
     public bool partieCommencee;
+    public bool interfaceOuverte;
 
     [Header("Références (trouvées toutes seules si elles sont vides)")]
     [SerializeField] private MenuPrincipal menuPrincipal;
@@ -25,20 +25,17 @@ public class GestionnaireJeu : MonoBehaviour
     [Header("Tests")]
     [SerializeField] private bool demarrerSansMenuPourTester = false;
 
-    // Variable static : elle survit au rechargement de la scène.
-    // Elle sert à forcer le menu après une fin de partie, même si le mode test est coché.
+    // Survit au rechargement de la scène : force le menu après une fin de partie
     private static bool retourVersMenuDemande = false;
 
     private void Awake()
     {
         instance = this;
 
-        // On commence toujours à l'arrêt (le jeu n'a pas encore commencé)
         etatActuel = EtatJeu.Menu;
         partieCommencee = false;
         Time.timeScale = 0f;
 
-        // On cherche les autres scripts si on ne les a pas glissés dans l'Inspector
         if (menuPrincipal == null)
         {
             menuPrincipal = FindFirstObjectByType<MenuPrincipal>(FindObjectsInactive.Include);
@@ -55,7 +52,6 @@ public class GestionnaireJeu : MonoBehaviour
 
     private void Start()
     {
-        // Mode test : on saute le menu, sauf si on revient d'une fin de partie
         if (demarrerSansMenuPourTester && !retourVersMenuDemande)
         {
             demarrerOuReprendre();
@@ -69,25 +65,85 @@ public class GestionnaireJeu : MonoBehaviour
 
     private void Update()
     {
-        // La touche Échap fait des choses différentes selon l'état
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (!Input.GetKeyDown(KeyCode.Escape))
         {
-            if (etatActuel == EtatJeu.Jeu)
+            return;
+        }
+
+        if (etatActuel == EtatJeu.Jeu)
+        {
+            // Échap ferme d'abord les paramètres du téléphone, puis l'interface ouverte, sinon pause
+            if (menuPrincipal != null && menuPrincipal.sousPanneauOuvert())
+            {
+                menuPrincipal.boutonRetour();
+            }
+            else if (interfaceOuverte)
+            {
+                fermerLesInterfaces();
+            }
+            else
             {
                 mettreEnPause();
             }
-            else if (etatActuel == EtatJeu.Pause)
+        }
+        else if (etatActuel == EtatJeu.Pause)
+        {
+            if (menuPrincipal != null && menuPrincipal.sousPanneauOuvert())
+            {
+                menuPrincipal.boutonRetour();
+            }
+            else
             {
                 demarrerOuReprendre();
             }
-            else if (etatActuel == EtatJeu.Fin)
+        }
+        else if (etatActuel == EtatJeu.Menu)
+        {
+            if (menuPrincipal != null && menuPrincipal.sousPanneauOuvert())
             {
-                retourAuMenu();
+                menuPrincipal.boutonRetour();
             }
+        }
+        else if (etatActuel == EtatJeu.Fin)
+        {
+            retourAuMenu();
         }
     }
 
-    // Bouton « Démarrer » ou « Reprendre »
+    // Les scripts qui lisent le clavier ignorent l'entrée tant qu'une interface est ouverte
+    public void ouvrirInterface()
+    {
+        interfaceOuverte = true;
+        if (etatActuel == EtatJeu.Jeu)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+    }
+
+    public void fermerInterface()
+    {
+        interfaceOuverte = false;
+        if (etatActuel == EtatJeu.Jeu)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+    }
+
+    private void fermerLesInterfaces()
+    {
+        if (MagasinArmes.instance != null && MagasinArmes.instance.magasinOuvert)
+        {
+            MagasinArmes.instance.fermer();
+        }
+        if (TelephoneMenu.instance != null && TelephoneMenu.instance.telephoneOuvert)
+        {
+            TelephoneMenu.instance.fermer();
+        }
+        fermerInterface();
+    }
+
     public void demarrerOuReprendre()
     {
         partieCommencee = true;
@@ -96,7 +152,6 @@ public class GestionnaireJeu : MonoBehaviour
 
     public void mettreEnPause()
     {
-        // On ne peut pas mettre en pause si on n'est pas en train de jouer
         if (etatActuel != EtatJeu.Jeu)
         {
             return;
@@ -106,7 +161,6 @@ public class GestionnaireJeu : MonoBehaviour
 
     public void defaite()
     {
-        // On évite d'afficher deux fois la fin, et on ignore le menu
         if (etatActuel == EtatJeu.Fin || etatActuel == EtatJeu.Menu)
         {
             return;
@@ -139,7 +193,7 @@ public class GestionnaireJeu : MonoBehaviour
         }
     }
 
-    // On recharge la scène : tout revient comme au début et on retombe sur le menu
+    // On recharge la scène : tout revient comme au début
     public void retourAuMenu()
     {
         retourVersMenuDemande = true;
@@ -149,20 +203,24 @@ public class GestionnaireJeu : MonoBehaviour
     public void quitterLeJeu()
     {
 #if UNITY_EDITOR
-        // Dans l'éditeur Unity, Application.Quit ne fait rien : on arrête le mode Play
+        // Application.Quit ne fait rien dans l'éditeur
         UnityEditor.EditorApplication.isPlaying = false;
 #endif
         Application.Quit();
     }
 
-    // Change l'état et règle le temps, le curseur et les écrans en même temps
+    // Change l'état et règle le temps, le curseur et les écrans
     private void changerEtat(EtatJeu nouvelEtat)
     {
         etatActuel = nouvelEtat;
+        interfaceOuverte = false;
+        if (nouvelEtat != EtatJeu.Jeu && TelephoneMenu.instance != null)
+        {
+            TelephoneMenu.instance.fermer();
+        }
 
         if (nouvelEtat == EtatJeu.Jeu)
         {
-            // En jeu : le temps passe et le curseur est caché
             Time.timeScale = 1f;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -182,7 +240,6 @@ public class GestionnaireJeu : MonoBehaviour
         }
         else
         {
-            // Menu, pause ou fin : le temps est arrêté et on veut la souris
             Time.timeScale = 0f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -205,7 +262,6 @@ public class GestionnaireJeu : MonoBehaviour
         }
         else if (nouvelEtat == EtatJeu.Pause)
         {
-            // La pause ouvre le menu principal avec le bouton « Reprendre »
             if (menuPrincipal != null)
             {
                 menuPrincipal.afficherMenu(true);

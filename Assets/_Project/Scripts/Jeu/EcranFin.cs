@@ -1,23 +1,26 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 
-// Fenêtre de fin de partie (victoire ou défaite)
+// Fenêtre de fin de partie : « MISSION RÉUSSIE » ou « T'ES MORT »
 public class EcranFin : MonoBehaviour
 {
     [Header("Éléments d'interface")]
     [SerializeField] private GameObject panneauFin;
+    [SerializeField] private Image imageBandeau;
     [SerializeField] private TMP_Text texteTitre;
     [SerializeField] private TMP_Text texteMessage;
     [SerializeField] private Button boutonPourRetourMenu;
 
-    [Header("Couleurs du titre")]
-    [SerializeField] private Color couleurVictoire = new Color(1f, 0.85f, 0.2f);
-    [SerializeField] private Color couleurDefaite = new Color(0.9f, 0.15f, 0.15f);
+    [Header("Couleurs")]
+    [SerializeField] private Color couleurBandeauVictoire = new Color(0.23f, 0.12f, 0.36f, 0.96f);
+    [SerializeField] private Color couleurBandeauDefaite = new Color(0.45f, 0.04f, 0.06f, 0.96f);
+    [SerializeField] private Color couleurTitreVictoire = new Color(1f, 0.48f, 0.1f);
+    [SerializeField] private Color couleurTitreDefaite = Color.white;
 
     private void Awake()
     {
-        // Si le bouton n'est pas assigné, on le cherche par son nom
         if (boutonPourRetourMenu == null)
         {
             Button[] tousLesBoutons = GetComponentsInChildren<Button>(true);
@@ -35,7 +38,6 @@ public class EcranFin : MonoBehaviour
             boutonPourRetourMenu.onClick.AddListener(boutonRetourMenu);
         }
 
-        // La fenêtre est cachée au départ
         cacher();
     }
 
@@ -48,21 +50,24 @@ public class EcranFin : MonoBehaviour
 
         if (texteTitre != null)
         {
-            if (estVictoire)
-            {
-                texteTitre.text = "VICTOIRE !";
-                texteTitre.color = couleurVictoire;
-            }
-            else
-            {
-                texteTitre.text = "DÉFAITE";
-                texteTitre.color = couleurDefaite;
-            }
+            texteTitre.text = estVictoire ? "MISSION RÉUSSIE" : "T'ES MORT";
+            texteTitre.color = estVictoire ? couleurTitreVictoire : couleurTitreDefaite;
+        }
+
+        if (imageBandeau != null)
+        {
+            imageBandeau.color = estVictoire ? couleurBandeauVictoire : couleurBandeauDefaite;
         }
 
         if (texteMessage != null)
         {
             texteMessage.text = message;
+        }
+
+        if (boutonPourRetourMenu != null && EventSystem.current != null)
+        {
+            EventSystem.current.SetSelectedGameObject(null);
+            EventSystem.current.SetSelectedGameObject(boutonPourRetourMenu.gameObject);
         }
     }
 
@@ -74,7 +79,6 @@ public class EcranFin : MonoBehaviour
         }
     }
 
-    // Bouton « Retour au menu »
     public void boutonRetourMenu()
     {
         if (GestionnaireJeu.instance != null)

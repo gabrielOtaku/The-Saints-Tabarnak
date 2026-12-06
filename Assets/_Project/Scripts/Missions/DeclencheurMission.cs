@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// À mettre sur un objet MissionMarker_* avec un collider en « Is Trigger ».
-// Quand le joueur est dans la zone et que la mission est disponible : appuyer sur E la démarre.
+// Sur un objet MissionMarker_* avec un collider « Is Trigger » : E dans la zone démarre la mission.
 public class DeclencheurMission : MonoBehaviour
 {
     [Header("Mission")]
@@ -12,22 +11,20 @@ public class DeclencheurMission : MonoBehaviour
 
     void Reset()
     {
-        // Le collider doit être un trigger pour détecter le joueur
         Collider colliderDeLaZone = GetComponent<Collider>();
         if (colliderDeLaZone != null) { colliderDeLaZone.isTrigger = true; }
     }
 
     void Update()
     {
-        // On ignore le clavier et la souris quand on n'est pas en train de jouer (menu, pause, fin)
-        if (GestionnaireJeu.instance != null && GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu)
+        if (GestionnaireJeu.instance != null && (GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu || GestionnaireJeu.instance.interfaceOuverte))
         {
+            cacherAideSiNecessaire();
             return;
         }
         GestionnaireMissions gestionnaire = GestionnaireMissions.instance;
         if (gestionnaire == null) { return; }
 
-        // Le joueur doit être dans la zone ET la mission doit pouvoir démarrer
         bool peutCommencer = joueurDansZone && gestionnaire.missionEstDisponible(numeroMission);
 
         if (peutCommencer)
@@ -46,7 +43,6 @@ public class DeclencheurMission : MonoBehaviour
         }
         else
         {
-            // Plus disponible : on enlève le message (seulement si c'est nous qui l'avions mis)
             cacherAideSiNecessaire();
         }
     }

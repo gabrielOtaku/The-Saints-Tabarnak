@@ -1,18 +1,20 @@
 using UnityEngine;
 using UnityEngine.AI;
 
-// Les 5 types d'ennemis du jeu (du plus faible au plus fort)
 public enum TypeEnnemi { ConeTueur, DeneigeurZombie, InspecteurSAAQ, ColBleu, GrandCone }
 
-// Les états dans lesquels un ennemi peut se trouver
 public enum EtatEnnemi { Patrouille, Poursuite, Attaque, Mort }
 
 public class IntelligenceEnnemi : MonoBehaviour
 {
+    private enum ActionEnCours { Aucune, PreparationCoup, PreparationTir, PreparationCharge, Charge, Etourdissement }
+
     [Header("Type d'ennemi")]
     public TypeEnnemi typeEnnemi;
     public bool estActif = true;
     public EtatEnnemi etatEnnemi = EtatEnnemi.Patrouille;
+    // Argent donné au joueur à la mort (fixé selon le type)
+    public int recompense;
 
     [Header("Patrouille")]
     // Si la liste est vide, l'ennemi se promène au hasard autour de son point de départ
@@ -28,10 +30,15 @@ public class IntelligenceEnnemi : MonoBehaviour
     // Si c'est vide, le script cherche le générateur le plus proche
     [SerializeField] private GenerateurEnnemis generateurRenforts;
 
-    // ----- Réglages calculés selon le type (voir appliquerReglagesDuType) -----
+    [Header("Orbite autour du joueur (ennemis sans jeton d'attaque)")]
+    [SerializeField][Range(2.0f, 8.0f)] private float distanceOrbiteMinimum = 4.0f;
+    [SerializeField][Range(4.0f, 12.0f)] private float distanceOrbiteMaximum = 7.0f;
+
     private float vieMaximumType;
     private float vitesseBase;
     private float degats;
+    private float degatsTir;
+    private float dispersionTir;
     private float porteeAttaque;
     private float porteeTir;
     private float distanceDeDetection;
@@ -39,34 +46,50 @@ public class IntelligenceEnnemi : MonoBehaviour
     private float delaiEntreAttaques;
     private float delaiEntreTirs;
     private float distanceIdeale;
+    private float dureeEtourdissement;
+    private float dureePreparationMinimum = 0.4f;
+    private float dureePreparationMaximum = 0.6f;
 
-    // ----- Références -----
-    private NavMeshAgent agent;
+    private NavMeshAgent agentNavigation;
     private Sante sante;
     private Animator animateur;
+    private bool animateurAParametreTypeArme;
+    private bool animateurAParametreLancer;
     private Transform joueur;
     private Sante santeJoueur;
 
-    // ----- Variables de fonctionnement -----
     private Vector3 positionDepart;
     private int indexPointDePatrouille;
     private float minuteurAttentePatrouille;
     private float minuteurChemin;
     private float minuteurAttaque;
     private float minuteurTir;
-    private float minuteurImpact;
-    private bool impactEnAttente;
-    private bool tirEnCours;
+    private float minuteurRechargeCharge;
+    private float minuteurResistanceEtourdissement;
     private float accelerationNormale;
     private bool avertissementProjectileFait;
+    private bool poursuiteForcee;
 
-    // Charge (Déneigeur zombie et Grand Cône en phase 3)
-    private bool chargeEnCours;
-    private float minuteurCharge;
-    private float minuteurRechargeCharge;
+    private ActionEnCours actionEnCours = ActionEnCours.Aucune;
+    private float minuteurAction;
+    private float dureeAction;
     private float multiplicateurCharge = 1.0f;
+    private bool chargeAToucheLeJoueur;
+    private Vector3 directionRecul;
 
-    // Col bleu et Grand Cône
+    private bool possedeJeton;
+    private float minuteurJeton;
+    private float sensOrbite = 1.0f;
+    private float minuteurSensOrbite;
+
+    private float vieMemorisee;
+    private Vector3 dernierePositionJoueur;
+    private Vector3 vitesseJoueurEstimee;
+
+    private bool regardeLeJoueur;
+    private bool rotationFigee;
+    private bool enOrbite;
+
     private bool renfortsAppeles;
     private int phaseActuelle = 1;
     private bool introBossDite;
@@ -74,139 +97,189 @@ public class IntelligenceEnnemi : MonoBehaviour
 
     private void Awake()
     {
-        agent = GetComponent<NavMeshAgent>();
+        agentNavigation = GetComponent<NavMeshAgent>();
         sante = GetComponent<Sante>();
         animateur = GetComponentInChildren<Animator>();
         positionDepart = transform.position;
 
-        if (agent != null) { accelerationNormale = agent.acceleration; }
+        if (agentNavigation != null) { accelerationNormale = agentNavigation.acceleration; }
         else { Debug.LogWarning("IntelligenceEnnemi : il manque un NavMeshAgent sur " + gameObject.name); }
         if (sante == null) { Debug.LogWarning("IntelligenceEnnemi : il manque le script Sante sur " + gameObject.name); }
+
+        trouverParametresDeLAnimateur();
+        sensOrbite = (Random.value < 0.5f) ? 1.0f : -1.0f;
+        minuteurSensOrbite = Random.Range(3.0f, 6.0f);
 
         appliquerReglagesDuType();
     }
 
     private void Start()
     {
-        // On règle la vie selon le type (Sante a déjà fini son Awake)
-        if (sante != null) { sante.definirVieMaximum(vieMaximumType); }
+        if (sante != null)
+        {
+            sante.definirVieMaximum(vieMaximumType);
+            vieMemorisee = sante.pointsDeVieActuels;
+        }
 
-        // Si l'ennemi n'est pas exactement sur le NavMesh, on le replace sur le point le plus proche
-        if (agent != null && agent.enabled && !agent.isOnNavMesh)
+        if (agentNavigation != null && agentNavigation.enabled && !agentNavigation.isOnNavMesh)
         {
             NavMeshHit impactNavMesh;
             if (NavMesh.SamplePosition(transform.position, out impactNavMesh, 5.0f, NavMesh.AllAreas))
             {
-                agent.Warp(impactNavMesh.position);
+                agentNavigation.Warp(impactNavMesh.position);
             }
             else
             {
                 Debug.LogWarning("IntelligenceEnnemi : " + gameObject.name + " n'est pas sur un NavMesh.");
             }
         }
+
+        // Les ennemis ne commencent pas tous au même rythme
+        minuteurAttaque = Random.Range(0.0f, 1.0f);
+        minuteurTir = Random.Range(0.8f, Mathf.Max(1.0f, delaiEntreTirs));
+        minuteurRechargeCharge = 2.0f;
     }
 
-    // Donne la vitesse, la vie, les dégâts, etc. selon le type d'ennemi
+    private void OnDisable()
+    {
+        rendreLeJeton();
+    }
+
+    // On n'envoie un paramètre à l'Animator que s'il existe, pour éviter les avertissements
+    private void trouverParametresDeLAnimateur()
+    {
+        if (animateur != null && animateur.runtimeAnimatorController == null) { animateur = null; }
+        if (animateur == null) { return; }
+
+        foreach (AnimatorControllerParameter parametre in animateur.parameters)
+        {
+            if (parametre.name == "TypeArme") { animateurAParametreTypeArme = true; }
+            if (parametre.name == "Lancer") { animateurAParametreLancer = true; }
+        }
+    }
+
     private void appliquerReglagesDuType()
     {
+        dureePreparationMinimum = 0.4f;
+        dureePreparationMaximum = 0.6f;
+        degatsTir = 0.0f;
+        porteeTir = 0.0f;
+        dispersionTir = 0.0f;
+
         switch (typeEnnemi)
         {
             case TypeEnnemi.ConeTueur:
-                // Lent, corps à corps
                 vieMaximumType = 30.0f;
-                vitesseBase = 2.5f;
-                degats = 8.0f;
+                vitesseBase = 2.8f;
+                degats = 5.0f;
                 porteeAttaque = 1.8f;
-                porteeTir = 0.0f;
                 distanceDeDetection = 12.0f;
                 angleDeVue = 120.0f;
-                delaiEntreAttaques = 1.5f;
+                delaiEntreAttaques = 2.2f;
+                dureeEtourdissement = 0.4f;
+                recompense = 10;
                 break;
 
             case TypeEnnemi.DeneigeurZombie:
-                // Charge avec sa pelle
-                vieMaximumType = 60.0f;
-                vitesseBase = 3.5f;
-                degats = 15.0f;
+                vieMaximumType = 70.0f;
+                vitesseBase = 3.2f;
+                degats = 12.0f;
                 porteeAttaque = 2.2f;
-                porteeTir = 0.0f;
                 distanceDeDetection = 15.0f;
                 angleDeVue = 120.0f;
-                delaiEntreAttaques = 1.8f;
+                delaiEntreAttaques = 2.4f;
+                dureeEtourdissement = 0.4f;
+                recompense = 20;
                 break;
 
             case TypeEnnemi.InspecteurSAAQ:
-                // Reste à distance et lance des contraventions
                 vieMaximumType = 50.0f;
                 vitesseBase = 3.0f;
-                degats = 10.0f;
+                degats = 0.0f;
+                degatsTir = 7.0f;
+                dispersionTir = 5.0f;
                 porteeAttaque = 2.0f;
-                porteeTir = 16.0f;
+                porteeTir = 18.0f;
                 distanceDeDetection = 20.0f;
                 angleDeVue = 140.0f;
-                delaiEntreAttaques = 2.0f;
-                delaiEntreTirs = 2.0f;
+                delaiEntreAttaques = 2.8f;
+                delaiEntreTirs = 2.8f;
                 distanceIdeale = 10.0f;
+                dureeEtourdissement = 0.4f;
+                recompense = 25;
                 break;
 
             case TypeEnnemi.ColBleu:
-                // Gros tank lent
                 vieMaximumType = 200.0f;
-                vitesseBase = 1.8f;
+                vitesseBase = 1.9f;
                 degats = 25.0f;
                 porteeAttaque = 2.5f;
-                porteeTir = 0.0f;
                 distanceDeDetection = 14.0f;
                 angleDeVue = 110.0f;
-                delaiEntreAttaques = 2.5f;
+                delaiEntreAttaques = 3.0f;
+                dureeEtourdissement = 0.25f;
+                dureePreparationMinimum = 0.55f;
+                dureePreparationMaximum = 0.6f;
+                recompense = 50;
                 break;
 
             case TypeEnnemi.GrandCone:
-                // Boss : il voit tout autour de lui et ses réglages changent avec la phase
-                vieMaximumType = 1000.0f;
-                vitesseBase = 3.0f;
-                degats = 30.0f;
+                vieMaximumType = 800.0f;
                 porteeAttaque = 3.5f;
                 distanceDeDetection = 60.0f;
                 angleDeVue = 360.0f;
-                delaiEntreAttaques = 2.0f;
+                dureeEtourdissement = 0.0f;
+                dureePreparationMinimum = 0.5f;
+                dureePreparationMaximum = 0.6f;
+                recompense = 500;
                 appliquerReglagesDePhase();
                 break;
         }
 
-        // L'Inspecteur tourne lui-même vers le joueur, car il recule en le regardant
-        if (agent != null)
+        if (agentNavigation != null)
         {
-            agent.updateRotation = (typeEnnemi != TypeEnnemi.InspecteurSAAQ);
+            // La rotation est faite par le script : l'ennemi peut marcher de côté en regardant le joueur
+            agentNavigation.updateRotation = false;
+            if (typeEnnemi != TypeEnnemi.InspecteurSAAQ) { agentNavigation.stoppingDistance = porteeAttaque * 0.6f; }
         }
     }
 
-    // Réglages du boss qui dépendent de sa phase
+    // Phase 1 : corps à corps. Phase 2 : tirs. Phase 3 : tirs en éventail et charge.
     private void appliquerReglagesDePhase()
     {
         switch (phaseActuelle)
         {
             case 1:
+                vitesseBase = 3.0f;
+                degats = 20.0f;
+                delaiEntreAttaques = 2.4f;
                 porteeTir = 0.0f;
                 break;
             case 2:
-                // Phase 2 : il lance des projectiles
-                porteeTir = 25.0f;
-                delaiEntreTirs = 3.0f;
+                vitesseBase = 3.5f;
+                degats = 24.0f;
+                delaiEntreAttaques = 2.2f;
+                porteeTir = 22.0f;
+                degatsTir = 10.0f;
+                dispersionTir = 4.0f;
+                delaiEntreTirs = 3.5f;
                 break;
             case 3:
-                // Phase 3 : il tire plus souvent
-                porteeTir = 25.0f;
-                delaiEntreTirs = 2.0f;
+                vitesseBase = 4.0f;
+                degats = 30.0f;
+                delaiEntreAttaques = 2.0f;
+                porteeTir = 22.0f;
+                degatsTir = 8.0f;
+                dispersionTir = 4.0f;
+                delaiEntreTirs = 3.2f;
                 break;
         }
     }
 
     private void Update()
     {
-        if (agent == null) { return; }
+        if (agentNavigation == null) { return; }
 
-        // Si l'ennemi est mort, on arrête tout
         if (sante != null && sante.estMort)
         {
             gererMort();
@@ -215,25 +288,29 @@ public class IntelligenceEnnemi : MonoBehaviour
 
         if (!estActif)
         {
+            annulerAction();
+            rendreLeJeton();
             arreterAgent();
             return;
         }
 
-        // Si le jeu n'est pas en cours (menu, pause, fin), l'ennemi gèle sur place
         if (jeuEstEnPause())
         {
-            if (agent.enabled && agent.isOnNavMesh) { agent.isStopped = true; }
+            if (agentNavigation.enabled && agentNavigation.isOnNavMesh) { agentNavigation.isStopped = true; }
             return;
         }
-        if (agent.enabled && agent.isOnNavMesh) { agent.isStopped = false; }
+        if (agentNavigation.enabled && agentNavigation.isOnNavMesh) { agentNavigation.isStopped = false; }
 
         trouverJoueur();
         mettreAJourMinuteurs();
+        suivreVitesseDuJoueur();
         verifierPhaseDuBoss();
         verifierRenforts();
-        gererImpactDeLAttaque();
 
-        // Distance et ligne de vue vers le joueur
+        regardeLeJoueur = false;
+        rotationFigee = false;
+        enOrbite = false;
+
         float distanceJoueur = Mathf.Infinity;
         bool ligneLibre = false;
         bool joueurVivant = false;
@@ -244,10 +321,28 @@ public class IntelligenceEnnemi : MonoBehaviour
             ligneLibre = aUneLigneDeVue(distanceJoueur);
         }
 
-        // Le boss se moque du joueur quand celui-ci meurt
+        detecterCoupRecu(joueurVivant);
         gererMortDuJoueurPourLeBoss(joueurVivant);
 
+        if (actionEnCours != ActionEnCours.Aucune)
+        {
+            gererAction(distanceJoueur, joueurVivant);
+        }
+        else
+        {
+            gererEtat(distanceJoueur, ligneLibre, joueurVivant);
+        }
+
+        mettreAJourRotation();
+        mettreAJourVitesse();
+        mettreAJourAnimateur();
+    }
+
+    private void gererEtat(float distanceJoueur, bool ligneLibre, bool joueurVivant)
+    {
         float distanceDePerte = distanceDeDetection * 1.5f;
+
+        if (etatEnnemi == EtatEnnemi.Attaque) { etatEnnemi = EtatEnnemi.Poursuite; }
 
         switch (etatEnnemi)
         {
@@ -260,36 +355,25 @@ public class IntelligenceEnnemi : MonoBehaviour
                 break;
 
             case EtatEnnemi.Poursuite:
-                // Le joueur est mort ou trop loin : on retourne patrouiller
-                if (!joueurVivant || distanceJoueur > distanceDePerte)
+                if (!joueurVivant || (distanceJoueur > distanceDePerte && !poursuiteForcee))
                 {
                     retournerPatrouiller();
                 }
                 else
                 {
+                    if (distanceJoueur <= distanceDeDetection) { poursuiteForcee = false; }
                     poursuivre(distanceJoueur, ligneLibre);
                 }
                 break;
-
-            case EtatEnnemi.Attaque:
-                if (!joueurVivant)
-                {
-                    retournerPatrouiller();
-                }
-                else
-                {
-                    attaquer(distanceJoueur);
-                }
-                break;
         }
-
-        mettreAJourVitesse();
-        mettreAJourAnimateur();
     }
 
-    // ------------------------------------------------------------
-    // Préparation
-    // ------------------------------------------------------------
+    // Prévient l'ennemi : il poursuit le joueur même s'il ne le voit pas encore
+    public void alerter()
+    {
+        poursuiteForcee = true;
+        if (etatEnnemi == EtatEnnemi.Patrouille) { etatEnnemi = EtatEnnemi.Poursuite; }
+    }
 
     private void trouverJoueur()
     {
@@ -299,6 +383,7 @@ public class IntelligenceEnnemi : MonoBehaviour
         {
             joueur = objetJoueur.transform;
             santeJoueur = objetJoueur.GetComponent<Sante>();
+            dernierePositionJoueur = joueur.position;
         }
     }
 
@@ -308,13 +393,20 @@ public class IntelligenceEnnemi : MonoBehaviour
         minuteurTir -= Time.deltaTime;
         minuteurChemin -= Time.deltaTime;
         minuteurRechargeCharge -= Time.deltaTime;
+        minuteurResistanceEtourdissement -= Time.deltaTime;
+        minuteurSensOrbite -= Time.deltaTime;
+    }
 
-        // La charge se termine quand son temps est écoulé
-        if (chargeEnCours)
-        {
-            minuteurCharge -= Time.deltaTime;
-            if (minuteurCharge <= 0.0f) { terminerCharge(); }
-        }
+    // Sert à viser un peu devant le joueur quand il court
+    private void suivreVitesseDuJoueur()
+    {
+        if (joueur == null || Time.deltaTime <= 0.0f) { return; }
+
+        Vector3 vitesseInstantanee = (joueur.position - dernierePositionJoueur) / Time.deltaTime;
+        vitesseInstantanee.y = 0.0f;
+        vitesseInstantanee = Vector3.ClampMagnitude(vitesseInstantanee, 8.0f);
+        vitesseJoueurEstimee = Vector3.Lerp(vitesseJoueurEstimee, vitesseInstantanee, 10.0f * Time.deltaTime);
+        dernierePositionJoueur = joueur.position;
     }
 
     private bool jeuEstEnPause()
@@ -328,18 +420,17 @@ public class IntelligenceEnnemi : MonoBehaviour
         return Mathf.Clamp01(sante.pointsDeVieActuels / vieMaximumType);
     }
 
-    private float degatsActuels()
+    private float delaiAvecDifficulte(float delai)
     {
-        // Le boss fait 1.5 fois plus de dégâts en phase 3
-        if (typeEnnemi == TypeEnnemi.GrandCone && phaseActuelle == 3) { return degats * 1.5f; }
-        return degats;
+        return delai / Mathf.Max(0.1f, GestionnaireAttaques.multiplicateurDifficulte);
     }
 
-    // ------------------------------------------------------------
-    // Détection
-    // ------------------------------------------------------------
+    private void infligerDegatsAuJoueur(float quantite)
+    {
+        if (santeJoueur == null) { return; }
+        santeJoueur.recevoirDegats(quantite * GestionnaireAttaques.multiplicateurDifficulte);
+    }
 
-    // Raycast : est-ce qu'un mur bloque la vue entre l'ennemi et le joueur ?
     private bool aUneLigneDeVue(float distanceJoueur)
     {
         if (distanceJoueur > distanceDeDetection * 1.5f) { return false; }
@@ -351,14 +442,12 @@ public class IntelligenceEnnemi : MonoBehaviour
         RaycastHit impactRayon;
         if (Physics.Raycast(origine, direction.normalized, out impactRayon, direction.magnitude, ~0, QueryTriggerInteraction.Ignore))
         {
-            // On voit le joueur seulement si le premier objet touché est le joueur
             bool estLeJoueur = impactRayon.collider.CompareTag("Player") || impactRayon.transform == joueur || impactRayon.transform.IsChildOf(joueur);
             return estLeJoueur;
         }
         return true;
     }
 
-    // Détection complète : distance + angle de vue + ligne de vue
     private bool detecterJoueur(float distanceJoueur, bool ligneLibre)
     {
         if (distanceJoueur > distanceDeDetection) { return false; }
@@ -377,7 +466,6 @@ public class IntelligenceEnnemi : MonoBehaviour
     {
         etatEnnemi = EtatEnnemi.Poursuite;
 
-        // Première réplique du boss quand il voit le joueur
         if (typeEnnemi == TypeEnnemi.GrandCone && !introBossDite)
         {
             introBossDite = true;
@@ -389,24 +477,20 @@ public class IntelligenceEnnemi : MonoBehaviour
     {
         etatEnnemi = EtatEnnemi.Patrouille;
         minuteurAttentePatrouille = 0.0f;
-        impactEnAttente = false;
+        poursuiteForcee = false;
+        annulerAction();
+        rendreLeJeton();
         arreterAgent();
     }
 
-    // ------------------------------------------------------------
-    // Patrouille
-    // ------------------------------------------------------------
-
     private void patrouiller()
     {
-        if (!agent.enabled || !agent.isOnNavMesh) { return; }
-        if (agent.pathPending) { return; }
+        if (!agentNavigation.enabled || !agentNavigation.isOnNavMesh) { return; }
+        if (agentNavigation.pathPending) { return; }
 
-        // Est-ce qu'on est arrivé à destination ?
-        bool estArrive = !agent.hasPath || agent.remainingDistance <= agent.stoppingDistance + 0.3f;
+        bool estArrive = !agentNavigation.hasPath || agentNavigation.remainingDistance <= agentNavigation.stoppingDistance + 0.3f;
         if (!estArrive) { return; }
 
-        // On attend un peu avant de repartir
         minuteurAttentePatrouille -= Time.deltaTime;
         if (minuteurAttentePatrouille > 0.0f) { return; }
         minuteurAttentePatrouille = tempsAttentePatrouille;
@@ -418,14 +502,12 @@ public class IntelligenceEnnemi : MonoBehaviour
     {
         if (pointsDePatrouille != null && pointsDePatrouille.Length > 0)
         {
-            // On va au prochain point de la liste, puis on recommence au début
             Transform point = pointsDePatrouille[indexPointDePatrouille];
             indexPointDePatrouille = (indexPointDePatrouille + 1) % pointsDePatrouille.Length;
             if (point != null) { definirDestination(point.position, true); }
         }
         else
         {
-            // Pas de points : on marche vers un endroit au hasard près du départ
             Vector3 positionAleatoire = positionDepart + Random.insideUnitSphere * rayonErrance;
             NavMeshHit impactNavMesh;
             if (NavMesh.SamplePosition(positionAleatoire, out impactNavMesh, 3.0f, NavMesh.AllAreas))
@@ -435,206 +517,331 @@ public class IntelligenceEnnemi : MonoBehaviour
         }
     }
 
-    // ------------------------------------------------------------
-    // Poursuite
-    // ------------------------------------------------------------
-
     private void poursuivre(float distanceJoueur, bool ligneLibre)
     {
-        // L'Inspecteur a son propre comportement : il garde ses distances
         if (typeEnnemi == TypeEnnemi.InspecteurSAAQ)
         {
             comportementADistance(distanceJoueur, ligneLibre);
             return;
         }
+        poursuivreAuCorpsACorps(distanceJoueur, ligneLibre);
+    }
 
-        verifierCharge(distanceJoueur, ligneLibre);
+    // Les ennemis de mêlée doivent avoir un jeton pour attaquer ; les autres tournent autour du joueur
+    private void poursuivreAuCorpsACorps(float distanceJoueur, bool ligneLibre)
+    {
+        bool estBoss = (typeEnnemi == TypeEnnemi.GrandCone);
 
-        // Assez près : on attaque au corps à corps
-        if (distanceJoueur <= porteeAttaque)
+        if (estBoss && peutTirer(distanceJoueur, ligneLibre))
         {
-            etatEnnemi = EtatEnnemi.Attaque;
+            commencerPreparation(ActionEnCours.PreparationTir, "Tir");
             return;
         }
 
-        // Le boss (phase 2 et 3) tire quand le joueur est loin
-        if (peutTirer(distanceJoueur, ligneLibre))
+        if (essayerDeCharger(distanceJoueur, ligneLibre)) { return; }
+
+        if (!estBoss && !possedeJeton)
         {
-            lancerAttaque(true);
-            etatEnnemi = EtatEnnemi.Attaque;
+            if (distanceJoueur > distanceOrbiteMaximum + 0.5f)
+            {
+                definirDestination(joueur.position, false);
+                return;
+            }
+
+            // Il demande le jeton un peu avant la fin de son temps de recharge, le temps de s'approcher
+            if (minuteurAttaque <= 1.2f && GestionnaireAttaques.demanderJeton(gameObject))
+            {
+                possedeJeton = true;
+                minuteurJeton = 0.0f;
+            }
+            else
+            {
+                orbiter(distanceJoueur, distanceOrbiteMinimum, distanceOrbiteMaximum);
+                return;
+            }
+        }
+
+        if (distanceJoueur <= porteeAttaque)
+        {
+            arreterAgent();
+            regardeLeJoueur = true;
+            if (minuteurAttaque <= 0.0f) { commencerPreparation(ActionEnCours.PreparationCoup, "Frappe"); }
             return;
         }
 
         definirDestination(joueur.position, false);
+
+        // Un ennemi qui n'arrive pas à atteindre le joueur redonne son jeton
+        minuteurJeton += Time.deltaTime;
+        if (possedeJeton && minuteurJeton > 6.0f)
+        {
+            rendreLeJeton();
+            minuteurAttaque = 2.0f;
+        }
     }
 
     private bool peutTirer(float distanceJoueur, bool ligneLibre)
     {
-        if (porteeTir <= 0.0f) { return false; }
-        if (minuteurTir > 0.0f || impactEnAttente || chargeEnCours) { return false; }
-        if (!ligneLibre) { return false; }
+        if (porteeTir <= 0.0f || degatsTir <= 0.0f) { return false; }
+        if (minuteurTir > 0.0f || !ligneLibre) { return false; }
         return distanceJoueur <= porteeTir && distanceJoueur > porteeAttaque * 1.5f;
     }
 
-    // Inspecteur SAAQ : reste à environ 10 m et lance des contraventions
+    // L'Inspecteur garde ses distances, se déplace de côté et lance des contraventions
     private void comportementADistance(float distanceJoueur, bool ligneLibre)
     {
-        // Il regarde le joueur s'il le voit, sinon il regarde où il marche
-        if (ligneLibre)
+        if (!ligneLibre)
         {
-            tournerVersPosition(joueur.position);
-        }
-        else if (agent.velocity.sqrMagnitude > 0.1f)
-        {
-            tournerVersPosition(transform.position + agent.velocity);
+            definirDestination(joueur.position, false);
+            return;
         }
 
-        if (distanceJoueur < distanceIdeale - 3.0f)
+        regardeLeJoueur = true;
+
+        if (peutTirer(distanceJoueur, ligneLibre))
         {
-            reculerDuJoueur();
+            string declencheur = animateurAParametreLancer ? "Lancer" : "Tir";
+            commencerPreparation(ActionEnCours.PreparationTir, declencheur);
+            return;
         }
-        else if (distanceJoueur > distanceIdeale + 2.0f || !ligneLibre)
+
+        if (distanceJoueur > distanceIdeale + 3.0f)
         {
             definirDestination(joueur.position, false);
         }
         else
         {
-            arreterAgent();
-        }
-
-        // Une contravention toutes les 2 secondes
-        if (ligneLibre && distanceJoueur <= porteeTir && minuteurTir <= 0.0f && !impactEnAttente)
-        {
-            lancerAttaque(true);
+            orbiter(distanceJoueur, distanceIdeale - 2.0f, distanceIdeale + 2.0f);
         }
     }
 
-    private void reculerDuJoueur()
+    // Se déplace de côté autour du joueur en restant entre deux distances
+    private void orbiter(float distanceJoueur, float distanceMinimum, float distanceMaximum)
     {
-        Vector3 directionOpposee = transform.position - joueur.position;
-        directionOpposee.y = 0.0f;
-        Vector3 destinationRecul = transform.position + directionOpposee.normalized * 4.0f;
+        enOrbite = true;
+        regardeLeJoueur = true;
+
+        if (minuteurSensOrbite <= 0.0f)
+        {
+            sensOrbite = -sensOrbite;
+            minuteurSensOrbite = Random.Range(3.0f, 6.0f);
+        }
+        if (minuteurChemin > 0.0f) { return; }
+
+        Vector3 versEnnemi = transform.position - joueur.position;
+        versEnnemi.y = 0.0f;
+        if (versEnnemi.sqrMagnitude < 0.01f) { versEnnemi = -transform.forward; }
+        Vector3 direction = versEnnemi.normalized;
+
+        Vector3 tangente = Vector3.Cross(Vector3.up, direction) * sensOrbite;
+        float distanceVoulue = Mathf.Clamp(distanceJoueur, distanceMinimum, distanceMaximum);
+        Vector3 cible = joueur.position + direction * distanceVoulue + tangente * 3.0f;
 
         NavMeshHit impactNavMesh;
-        if (NavMesh.SamplePosition(destinationRecul, out impactNavMesh, 3.0f, NavMesh.AllAreas))
+        if (NavMesh.SamplePosition(cible, out impactNavMesh, 2.5f, NavMesh.AllAreas))
         {
             definirDestination(impactNavMesh.position, false);
         }
         else
         {
-            // Pas de place pour reculer : on reste là et on tire
+            // Obstacle : on change de côté
+            sensOrbite = -sensOrbite;
             arreterAgent();
         }
     }
 
-    // ------------------------------------------------------------
-    // Charge (Déneigeur zombie et Grand Cône en phase 3)
-    // ------------------------------------------------------------
-
-    private void verifierCharge(float distanceJoueur, bool ligneLibre)
+    // Charge en ligne droite du Déneigeur zombie et du Grand Cône (phase 3), annoncée par une préparation
+    private bool essayerDeCharger(float distanceJoueur, bool ligneLibre)
     {
-        if (chargeEnCours || minuteurRechargeCharge > 0.0f || !ligneLibre) { return; }
+        if (minuteurRechargeCharge > 0.0f || !ligneLibre) { return false; }
 
-        if (typeEnnemi == TypeEnnemi.DeneigeurZombie && distanceJoueur < 12.0f)
+        bool chargeDuZombie = (typeEnnemi == TypeEnnemi.DeneigeurZombie && distanceJoueur > 5.0f && distanceJoueur < 12.0f);
+        bool chargeDuBoss = (typeEnnemi == TypeEnnemi.GrandCone && phaseActuelle == 3 && distanceJoueur > 6.0f && distanceJoueur < 25.0f);
+        if (!chargeDuZombie && !chargeDuBoss) { return false; }
+
+        if (typeEnnemi != TypeEnnemi.GrandCone && !possedeJeton)
         {
-            // Vitesse x2.5 pendant 1.5 s, puis il doit attendre 4 s avant de recharger
-            demarrerCharge(2.5f, 1.5f, 4.0f);
+            if (!GestionnaireAttaques.demanderJeton(gameObject)) { return false; }
+            possedeJeton = true;
+            minuteurJeton = 0.0f;
         }
-        else if (typeEnnemi == TypeEnnemi.GrandCone && phaseActuelle == 3 && distanceJoueur < 30.0f && distanceJoueur > porteeAttaque)
+
+        commencerPreparation(ActionEnCours.PreparationCharge, "Frappe");
+        dureeAction = 0.7f;
+        minuteurAction = 0.7f;
+
+        if (chargeDuBoss && Random.value < 0.4f) { direReplique("Zone de 30! Moi, je roule à 300!"); }
+        return true;
+    }
+
+    private void demarrerCharge()
+    {
+        if (joueur == null || !agentNavigation.enabled || !agentNavigation.isOnNavMesh)
         {
-            demarrerCharge(2.2f, 1.5f, 5.0f);
-            if (Random.value < 0.4f) { direReplique("Zone de 30! Moi, je roule à 300!"); }
-        }
-    }
-
-    private void demarrerCharge(float multiplicateur, float duree, float tempsRecharge)
-    {
-        chargeEnCours = true;
-        multiplicateurCharge = multiplicateur;
-        minuteurCharge = duree;
-        minuteurRechargeCharge = tempsRecharge;
-        // Une forte accélération pour que la charge soit vraiment rapide
-        agent.acceleration = accelerationNormale * 4.0f;
-    }
-
-    private void terminerCharge()
-    {
-        chargeEnCours = false;
-        multiplicateurCharge = 1.0f;
-        if (agent != null) { agent.acceleration = accelerationNormale; }
-    }
-
-    // ------------------------------------------------------------
-    // Attaque
-    // ------------------------------------------------------------
-
-    private void attaquer(float distanceJoueur)
-    {
-        // On s'arrête et on regarde le joueur pendant l'attaque
-        arreterAgent();
-        tournerVersPosition(joueur.position);
-
-        // On attend la fin du coup ou du tir en cours
-        if (impactEnAttente) { return; }
-
-        // Le joueur s'est éloigné : on le poursuit de nouveau
-        if (distanceJoueur > porteeAttaque * 1.3f)
-        {
-            etatEnnemi = EtatEnnemi.Poursuite;
+            actionEnCours = ActionEnCours.Aucune;
             return;
         }
 
-        if (minuteurAttaque <= 0.0f)
+        float vitesseDeCharge = 6.4f;
+        float dureeDeCharge = 1.3f;
+        if (typeEnnemi == TypeEnnemi.GrandCone)
         {
-            lancerAttaque(false);
+            vitesseDeCharge = 7.2f;
+            dureeDeCharge = 1.5f;
         }
+
+        // La direction est choisie une seule fois : le joueur peut se décaler
+        Vector3 direction = joueur.position - transform.position;
+        direction.y = 0.0f;
+        float distanceJoueur = direction.magnitude;
+        direction = direction.normalized;
+        float longueurCharge = Mathf.Min(vitesseDeCharge * dureeDeCharge, distanceJoueur + 4.0f);
+
+        NavMeshHit impactNavMesh;
+        if (!NavMesh.SamplePosition(transform.position + direction * longueurCharge, out impactNavMesh, 3.0f, NavMesh.AllAreas))
+        {
+            actionEnCours = ActionEnCours.Aucune;
+            minuteurRechargeCharge = 2.0f;
+            return;
+        }
+
+        actionEnCours = ActionEnCours.Charge;
+        minuteurAction = dureeDeCharge;
+        chargeAToucheLeJoueur = false;
+        multiplicateurCharge = vitesseDeCharge / Mathf.Max(0.1f, vitesseBase);
+        agentNavigation.acceleration = accelerationNormale * 4.0f;
+        agentNavigation.SetDestination(impactNavMesh.position);
+        etatEnnemi = EtatEnnemi.Poursuite;
     }
 
-    // Démarre l'animation et prépare le moment où le coup (ou le tir) touche
-    private void lancerAttaque(bool attaqueADistance)
+    private void gererCharge(float distanceJoueur)
     {
-        tirEnCours = attaqueADistance;
-        impactEnAttente = true;
-        minuteurImpact = 0.4f;
-
-        if (attaqueADistance)
+        if (!chargeAToucheLeJoueur && joueur != null && distanceJoueur <= porteeAttaque + 0.3f)
         {
-            minuteurTir = delaiEntreTirs;
-            if (animateur != null) { animateur.SetTrigger("Tir"); }
+            Vector3 versJoueur = joueur.position - transform.position;
+            versJoueur.y = 0.0f;
+            if (Vector3.Angle(transform.forward, versJoueur) <= 80.0f)
+            {
+                chargeAToucheLeJoueur = true;
+                infligerDegatsAuJoueur(degats * 1.3f);
+                terminerCharge(true);
+                return;
+            }
+        }
+
+        bool arriveAuBout = agentNavigation.enabled && agentNavigation.isOnNavMesh && !agentNavigation.pathPending && agentNavigation.remainingDistance <= 0.5f;
+        if (minuteurAction <= 0.0f || arriveAuBout) { terminerCharge(false); }
+    }
+
+    private void terminerCharge(bool aTouche)
+    {
+        actionEnCours = ActionEnCours.Aucune;
+        multiplicateurCharge = 1.0f;
+        if (agentNavigation != null) { agentNavigation.acceleration = accelerationNormale; }
+        minuteurRechargeCharge = (typeEnnemi == TypeEnnemi.GrandCone) ? 7.0f : 6.0f;
+        arreterAgent();
+
+        if (aTouche)
+        {
+            minuteurAttaque = delaiAvecDifficulte(delaiEntreAttaques);
+            rendreLeJeton();
         }
         else
         {
-            minuteurAttaque = delaiEntreAttaques;
-            if (animateur != null) { animateur.SetTrigger("Frappe"); }
+            // Essoufflé : une courte pause pendant laquelle le joueur peut contre-attaquer
+            minuteurAttaque = Mathf.Max(minuteurAttaque, 0.8f);
         }
     }
 
-    // Quand le petit délai est fini, le coup part vraiment
-    private void gererImpactDeLAttaque()
+    // L'ennemi s'arrête, se tourne vers le joueur, joue l'animation, puis l'impact a lieu à la fin
+    private void commencerPreparation(ActionEnCours action, string declencheur)
     {
-        if (!impactEnAttente) { return; }
+        actionEnCours = action;
+        dureeAction = Random.Range(dureePreparationMinimum, dureePreparationMaximum);
+        minuteurAction = dureeAction;
+        etatEnnemi = EtatEnnemi.Attaque;
 
-        minuteurImpact -= Time.deltaTime;
-        if (minuteurImpact > 0.0f) { return; }
-
-        impactEnAttente = false;
-        if (tirEnCours) { lancerProjectile(); }
-        else { frapperLeJoueur(); }
+        arreterAgent();
+        if (agentNavigation.enabled && agentNavigation.isOnNavMesh) { agentNavigation.velocity = Vector3.zero; }
+        if (animateur != null) { animateur.SetTrigger(declencheur); }
     }
 
+    private void gererAction(float distanceJoueur, bool joueurVivant)
+    {
+        if (joueur == null || !joueurVivant)
+        {
+            retournerPatrouiller();
+            return;
+        }
+
+        minuteurAction -= Time.deltaTime;
+
+        switch (actionEnCours)
+        {
+            case ActionEnCours.PreparationCoup:
+            case ActionEnCours.PreparationTir:
+            case ActionEnCours.PreparationCharge:
+                arreterAgent();
+                regardeLeJoueur = true;
+                // Dans le dernier tiers de la préparation, il ne se tourne plus : le joueur peut se décaler
+                rotationFigee = (minuteurAction < dureeAction * 0.35f);
+                if (minuteurAction <= 0.0f) { terminerPreparation(); }
+                break;
+
+            case ActionEnCours.Charge:
+                gererCharge(distanceJoueur);
+                break;
+
+            case ActionEnCours.Etourdissement:
+                gererEtourdissement();
+                break;
+        }
+    }
+
+    private void terminerPreparation()
+    {
+        ActionEnCours actionTerminee = actionEnCours;
+
+        if (actionTerminee == ActionEnCours.PreparationCharge)
+        {
+            demarrerCharge();
+            return;
+        }
+
+        actionEnCours = ActionEnCours.Aucune;
+        etatEnnemi = EtatEnnemi.Poursuite;
+
+        if (actionTerminee == ActionEnCours.PreparationCoup)
+        {
+            frapperLeJoueur();
+            minuteurAttaque = delaiAvecDifficulte(delaiEntreAttaques);
+            rendreLeJeton();
+        }
+        else
+        {
+            lancerProjectiles();
+            minuteurTir = delaiAvecDifficulte(delaiEntreTirs);
+        }
+    }
+
+    // Le coup touche seulement si le joueur est encore à portée et devant l'ennemi
     private void frapperLeJoueur()
     {
-        if (joueur == null || santeJoueur == null) { return; }
+        if (joueur == null) { return; }
 
-        // On refait la mesure : le joueur a peut-être reculé pendant l'animation
-        float distanceJoueur = Vector3.Distance(transform.position, joueur.position);
-        if (distanceJoueur <= porteeAttaque + 1.0f)
+        Vector3 versJoueur = joueur.position - transform.position;
+        versJoueur.y = 0.0f;
+        bool estAPortee = versJoueur.magnitude <= porteeAttaque + 0.4f;
+        bool estDevant = Vector3.Angle(transform.forward, versJoueur) <= 65.0f;
+
+        if (estAPortee && estDevant)
         {
-            santeJoueur.recevoirDegats(degatsActuels());
+            infligerDegatsAuJoueur(degats);
         }
     }
 
-    private void lancerProjectile()
+    // Tir avec un peu de prédiction et de la dispersion ; le Grand Cône en phase 3 tire en éventail
+    private void lancerProjectiles()
     {
         if (joueur == null) { return; }
 
@@ -648,24 +855,103 @@ public class IntelligenceEnnemi : MonoBehaviour
             return;
         }
 
-        // Le projectile part de la main (ou du point de tir) vers la poitrine du joueur
         Vector3 positionTir = transform.position + Vector3.up * 1.2f + transform.forward * 0.8f;
         if (pointDeTir != null) { positionTir = pointDeTir.position; }
 
-        Vector3 cibleVisee = joueur.position + Vector3.up * 1.2f;
-        Vector3 directionTir = (cibleVisee - positionTir).normalized;
+        float vitesseProjectile = 20.0f;
+        Projectile modeleProjectile = prefabProjectile.GetComponent<Projectile>();
+        if (modeleProjectile != null) { vitesseProjectile = Mathf.Max(1.0f, modeleProjectile.vitesse); }
 
-        GameObject objetProjectile = Instantiate(prefabProjectile, positionTir, Quaternion.LookRotation(directionTir));
-        Projectile projectile = objetProjectile.GetComponent<Projectile>();
-        if (projectile != null)
+        Vector3 cibleVisee = joueur.position + Vector3.up * 1.2f;
+        float tempsDeVol = Vector3.Distance(positionTir, cibleVisee) / vitesseProjectile;
+        Vector3 decalagePrediction = Vector3.ClampMagnitude(vitesseJoueurEstimee * tempsDeVol * 0.5f, 3.0f);
+        Vector3 directionTir = (cibleVisee + decalagePrediction - positionTir).normalized;
+
+        int nombreProjectiles = 1;
+        if (typeEnnemi == TypeEnnemi.GrandCone && phaseActuelle == 3) { nombreProjectiles = 3; }
+
+        for (int index = 0; index < nombreProjectiles; index++)
         {
-            projectile.degats = degatsActuels();
+            float decalageEventail = (index - (nombreProjectiles - 1) / 2.0f) * 14.0f;
+            float erreurHorizontale = Random.Range(-dispersionTir, dispersionTir);
+            float erreurVerticale = Random.Range(-dispersionTir, dispersionTir) * 0.4f;
+
+            Quaternion rotationTir = Quaternion.LookRotation(directionTir) * Quaternion.Euler(erreurVerticale, erreurHorizontale + decalageEventail, 0.0f);
+            GameObject objetProjectile = Instantiate(prefabProjectile, positionTir, rotationTir);
+            Projectile projectile = objetProjectile.GetComponent<Projectile>();
+            if (projectile != null) { projectile.degats = degatsTir; }
         }
     }
 
-    // ------------------------------------------------------------
-    // Col bleu et Grand Cône
-    // ------------------------------------------------------------
+    // Une baisse de vie = un coup reçu : recul et étourdissement courts
+    private void detecterCoupRecu(bool joueurVivant)
+    {
+        if (sante == null) { return; }
+
+        float vieActuelle = sante.pointsDeVieActuels;
+        bool aEteTouche = vieActuelle < vieMemorisee - 0.01f;
+        vieMemorisee = vieActuelle;
+        if (!aEteTouche || sante.estMort) { return; }
+
+        // Touché dans le dos ou de loin : l'ennemi se met à poursuivre le joueur
+        if (etatEnnemi == EtatEnnemi.Patrouille && joueurVivant)
+        {
+            alerter();
+        }
+
+        if (dureeEtourdissement <= 0.0f || minuteurResistanceEtourdissement > 0.0f) { return; }
+        if (actionEnCours == ActionEnCours.Etourdissement) { return; }
+
+        annulerAction();
+        rendreLeJeton();
+        minuteurAttaque = Mathf.Max(minuteurAttaque, 0.6f);
+
+        directionRecul = -transform.forward;
+        if (joueur != null)
+        {
+            directionRecul = transform.position - joueur.position;
+            directionRecul.y = 0.0f;
+            if (directionRecul.sqrMagnitude > 0.001f) { directionRecul = directionRecul.normalized; }
+        }
+
+        actionEnCours = ActionEnCours.Etourdissement;
+        dureeAction = dureeEtourdissement;
+        minuteurAction = dureeEtourdissement;
+        if (etatEnnemi == EtatEnnemi.Patrouille) { etatEnnemi = EtatEnnemi.Poursuite; }
+    }
+
+    private void gererEtourdissement()
+    {
+        arreterAgent();
+        rotationFigee = true;
+
+        float progression = Mathf.Clamp01(minuteurAction / Mathf.Max(0.01f, dureeAction));
+        if (agentNavigation.enabled && agentNavigation.isOnNavMesh)
+        {
+            agentNavigation.Move(directionRecul * 3.5f * progression * Time.deltaTime);
+        }
+
+        if (minuteurAction <= 0.0f)
+        {
+            actionEnCours = ActionEnCours.Aucune;
+            minuteurResistanceEtourdissement = 1.0f;
+        }
+    }
+
+    // Arrête l'action en cours (préparation, charge ou étourdissement)
+    private void annulerAction()
+    {
+        actionEnCours = ActionEnCours.Aucune;
+        multiplicateurCharge = 1.0f;
+        if (agentNavigation != null) { agentNavigation.acceleration = accelerationNormale; }
+        if (etatEnnemi == EtatEnnemi.Attaque) { etatEnnemi = EtatEnnemi.Poursuite; }
+    }
+
+    private void rendreLeJeton()
+    {
+        possedeJeton = false;
+        GestionnaireAttaques.rendreJeton(gameObject);
+    }
 
     // Le Col bleu appelle 2 renforts, une seule fois, sous 50 % de vie
     private void verifierRenforts()
@@ -687,7 +973,6 @@ public class IntelligenceEnnemi : MonoBehaviour
 
     private GenerateurEnnemis trouverGenerateurLePlusProche()
     {
-        // Si on a mis un générateur dans l'Inspector, on l'utilise
         if (generateurRenforts != null) { return generateurRenforts; }
 
         GenerateurEnnemis[] tousLesGenerateurs = FindObjectsByType<GenerateurEnnemis>(FindObjectsSortMode.None);
@@ -716,11 +1001,12 @@ public class IntelligenceEnnemi : MonoBehaviour
         if (pourcentage <= 0.66f) { nouvellePhase = 2; }
         if (pourcentage < 0.33f) { nouvellePhase = 3; }
 
-        // On ne revient jamais en arrière
         if (nouvellePhase <= phaseActuelle) { return; }
 
         phaseActuelle = nouvellePhase;
         appliquerReglagesDePhase();
+        minuteurTir = 1.5f;
+        minuteurAttaque = Mathf.Max(minuteurAttaque, 1.0f);
 
         if (phaseActuelle == 2)
         {
@@ -732,15 +1018,6 @@ public class IntelligenceEnnemi : MonoBehaviour
         }
     }
 
-    private float multiplicateurDePhase()
-    {
-        if (typeEnnemi != TypeEnnemi.GrandCone) { return 1.0f; }
-        if (phaseActuelle == 2) { return 1.35f; }
-        if (phaseActuelle == 3) { return 1.6f; }
-        return 1.0f;
-    }
-
-    // Le boss se moque du joueur une seule fois quand celui-ci meurt
     private void gererMortDuJoueurPourLeBoss(bool joueurVivant)
     {
         if (typeEnnemi != TypeEnnemi.GrandCone || joueur == null) { return; }
@@ -769,29 +1046,24 @@ public class IntelligenceEnnemi : MonoBehaviour
         }
     }
 
-    // ------------------------------------------------------------
-    // Déplacement, animation et mort
-    // ------------------------------------------------------------
-
-    // Appelle SetDestination seulement si l'agent est bien sur le NavMesh (et pas trop souvent)
+    // Appelle SetDestination seulement si l'agentNavigation est bien sur le NavMesh (et pas trop souvent)
     private void definirDestination(Vector3 position, bool forcer)
     {
-        if (!agent.enabled || !agent.isOnNavMesh) { return; }
+        if (!agentNavigation.enabled || !agentNavigation.isOnNavMesh) { return; }
         if (!forcer && minuteurChemin > 0.0f) { return; }
 
         minuteurChemin = 0.2f;
-        agent.SetDestination(position);
+        agentNavigation.SetDestination(position);
     }
 
     private void arreterAgent()
     {
-        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        if (agentNavigation != null && agentNavigation.enabled && agentNavigation.isOnNavMesh)
         {
-            agent.ResetPath();
+            agentNavigation.ResetPath();
         }
     }
 
-    // Tourne doucement vers une position (sans pencher vers le haut ou le bas)
     private void tournerVersPosition(Vector3 position)
     {
         Vector3 direction = position - transform.position;
@@ -802,65 +1074,65 @@ public class IntelligenceEnnemi : MonoBehaviour
         transform.rotation = Quaternion.Slerp(transform.rotation, rotationVoulue, 8.0f * Time.deltaTime);
     }
 
-    // Vitesse de l'agent : lente en patrouille, plus rapide en poursuite, très rapide en charge
+    private void mettreAJourRotation()
+    {
+        if (rotationFigee) { return; }
+
+        if (regardeLeJoueur && joueur != null)
+        {
+            tournerVersPosition(joueur.position);
+        }
+        else if (agentNavigation.enabled && agentNavigation.velocity.sqrMagnitude > 0.05f)
+        {
+            tournerVersPosition(transform.position + agentNavigation.velocity);
+        }
+    }
+
     private void mettreAJourVitesse()
     {
         float vitesseVoulue = vitesseBase;
-        if (etatEnnemi == EtatEnnemi.Patrouille)
-        {
-            vitesseVoulue = vitesseBase * 0.6f;
-        }
-        else
-        {
-            vitesseVoulue = vitesseBase * multiplicateurDePhase() * multiplicateurCharge;
-        }
-        agent.speed = vitesseVoulue;
+        if (etatEnnemi == EtatEnnemi.Patrouille) { vitesseVoulue = vitesseBase * 0.6f; }
+        else if (enOrbite) { vitesseVoulue = vitesseBase * 0.8f; }
+        else { vitesseVoulue = vitesseBase * multiplicateurCharge; }
+        agentNavigation.speed = vitesseVoulue;
     }
 
     private void mettreAJourAnimateur()
     {
-        if (animateur != null)
-        {
-            animateur.SetFloat("Vitesse", agent.velocity.magnitude);
-        }
+        if (animateur == null) { return; }
+
+        float vitesseActuelle = agentNavigation.enabled ? agentNavigation.velocity.magnitude : 0.0f;
+        animateur.SetFloat("Vitesse", vitesseActuelle);
+        if (animateurAParametreTypeArme) { animateur.SetInteger("TypeArme", 0); }
     }
 
     private void gererMort()
     {
         if (etatEnnemi == EtatEnnemi.Mort) { return; }
 
+        annulerAction();
         etatEnnemi = EtatEnnemi.Mort;
-        impactEnAttente = false;
-        terminerCharge();
-        if (agent.enabled && agent.isOnNavMesh) { agent.isStopped = true; }
+        rendreLeJeton();
+        if (agentNavigation.enabled && agentNavigation.isOnNavMesh) { agentNavigation.isStopped = true; }
         if (animateur != null) { animateur.SetFloat("Vitesse", 0.0f); }
     }
 
-    // ------------------------------------------------------------
-    // Aide pour tester dans l'éditeur (sélectionner l'ennemi dans la scène)
-    // ------------------------------------------------------------
-
     private void OnDrawGizmosSelected()
     {
-        // Hors du mode Play, on calcule les réglages pour que les cercles aient la bonne taille
         if (!Application.isPlaying) { appliquerReglagesDuType(); }
 
-        // Jaune : portée de détection
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(transform.position, distanceDeDetection);
 
-        // Rouge : portée d'attaque au corps à corps
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, porteeAttaque);
 
-        // Cyan : portée de tir (si l'ennemi peut tirer)
         if (porteeTir > 0.0f)
         {
             Gizmos.color = Color.cyan;
             Gizmos.DrawWireSphere(transform.position, porteeTir);
         }
 
-        // Lignes vertes : les deux bords du champ de vision
         Gizmos.color = Color.green;
         Vector3 bordGauche = Quaternion.Euler(0.0f, -angleDeVue / 2.0f, 0.0f) * transform.forward;
         Vector3 bordDroit = Quaternion.Euler(0.0f, angleDeVue / 2.0f, 0.0f) * transform.forward;

@@ -78,23 +78,23 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 734771612602302250}
+      addedObject: {fileID: 8357693645800302633}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 433534540352358516}
+      addedObject: {fileID: 2933543358527116133}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 778200876926721487}
+      addedObject: {fileID: 5380626118563192238}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 3923858461207606761}
+      addedObject: {fileID: 7663471680661263601}
   m_SourcePrefab: {fileID: 100100000, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
 --- !u!1 &404845496476061054 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
   m_PrefabInstance: {fileID: 675299169888530479}
   m_PrefabAsset: {fileID: 0}
---- !u!136 &734771612602302250
+--- !u!136 &8357693645800302633
 CapsuleCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -117,7 +117,7 @@ CapsuleCollider:
   m_Height: 1.8
   m_Direction: 1
   m_Center: {x: 0, y: 0.9, z: 0}
---- !u!195 &433534540352358516
+--- !u!195 &2933543358527116133
 NavMeshAgent:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -139,7 +139,7 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 4
---- !u!114 &778200876926721487
+--- !u!114 &5380626118563192238
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -152,9 +152,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Sante
   pointsDeVieMaximum: 100
+  dureeInvulnerabiliteJoueur: 0.3
   pointsDeVieActuels: 0
   estMort: 0
---- !u!114 &3923858461207606761
+--- !u!114 &7663471680661263601
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -169,9 +170,12 @@ MonoBehaviour:
   typeEnnemi: 3
   estActif: 1
   etatEnnemi: 0
+  recompense: 0
   pointsDePatrouille: []
   rayonErrance: 8
   tempsAttentePatrouille: 2
   prefabProjectile: {fileID: 0}
   pointDeTir: {fileID: 0}
   generateurRenforts: {fileID: 0}
+  distanceOrbiteMinimum: 4
+  distanceOrbiteMaximum: 7

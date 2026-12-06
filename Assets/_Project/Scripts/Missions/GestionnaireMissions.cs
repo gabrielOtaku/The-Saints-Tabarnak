@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Les données d'une mission (visibles et modifiables dans l'Inspector)
 [System.Serializable]
 public class DonneesMission
 {
@@ -19,8 +18,9 @@ public class DonneesMission
     public bool estTerminee;
 }
 
-// Gère les 6 missions : ordre, ennemis à vaincre, clochers, répliques et objectif affiché.
-// Les numéros de mission vont de 1 à 6. missionActuelle vaut -1 quand aucune mission n'est en cours.
+public enum EtapeTutoriel { Saut, ApresSaut, Magasin, SuperSaut, SuperCourse, Fin }
+
+// Gère les 6 missions (numérotées de 1 à 6). missionActuelle vaut -1 quand aucune mission n'est en cours.
 public class GestionnaireMissions : MonoBehaviour
 {
     public static GestionnaireMissions instance;
@@ -32,33 +32,41 @@ public class GestionnaireMissions : MonoBehaviour
     [SerializeField][Range(0.0f, 10.0f)] private float delaiAvantMission1 = 2.0f;
     [SerializeField][Range(0.0f, 10.0f)] private float delaiAvantVictoire = 4.0f;
 
-    // -1 = aucune mission en cours, sinon numéro de 1 à 6
+    [Header("Récompenses et difficulté (index 0 = mission 1)")]
+    [SerializeField] private int[] recompensesEnArgent = new int[] { 0, 200, 250, 300, 400, 0 };
+    [SerializeField] private float[] difficulteParMission = new float[] { 0.8f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f };
+
+    [Header("Tutoriel")]
+    [SerializeField][Range(2.0f, 10.0f)] private float hauteurSuperSaut = 4.0f;
+    [SerializeField][Range(2.0f, 15.0f)] private float distanceArriveeMarqueur = 6.0f;
+
     public int missionActuelle = -1;
 
-    // Variables de suivi
     private int ennemisVaincus;
     private bool repliqueEnCoursAffichee;
     private bool mission1Lancee;
     private float tempsDepuisDebutJeu;
     private List<GameObject> ennemisDejaComptes = new List<GameObject>();
 
-    // Variables du tutoriel (mission 1)
-    private int etapeTutoriel;
+    private EtapeTutoriel etapeTutoriel;
     private float minuterieTutoriel;
-    private float tempsDeCourse;
+    private string objectifTutoriel = "Saute (Espace)";
+    private float hauteurDecollage;
+    private bool mesureDuSautEnCours;
+    private float tempsDepuisDecollage;
 
-    // Références gardées en mémoire
     private AffichageJoueur affichageJoueur;
     private GameObject joueur;
+    private Rigidbody rigidBodyJoueur;
 
-    // Répliques du tutoriel et des purifications (tirées du document de dialogues)
+    private string repliqueSautRate = "C'était un saut, ça? J'ai vu des nids-de-poule plus ambitieux.";
     private string repliqueSuperSaut = "Félicitations. Tu sautes plus haut que les loyers à Montréal. Pis c'est pas peu dire.";
     private string repliqueSuperVitesse = "Pis maintenant tu cours plus vite qu'un col bleu qui entend « heures supplémentaires »… dans l'autre sens.";
     private string repliquePurificationGinette = "Merci Seigneur! Pis merci à toi aussi, j'imagine.";
     private string repliquePurificationMaitre = "Nouveau pouvoir débloqué. Essaie-le pas sur les touristes. … Bon, juste un peu.";
     private string repliqueVictoireJoueur = "Bonne Saint-Jean, gang!";
 
-    // Noms des objets de la scène (on teste aussi la version avec le suffixe « .001 »)
+    // On teste aussi la version avec le suffixe « .001 » (voir chercherObjetParNom)
     private string[] nomsMarqueurs = new string[]
     {
         "MissionMarker_M1_Tutoriel",
@@ -69,7 +77,6 @@ public class GestionnaireMissions : MonoBehaviour
         "MissionMarker_M6_Dernier_Clocher"
     };
 
-    // Appelé par Unity quand on ajoute le script ou qu'on clique sur « Reset » dans l'Inspector
     void Reset()
     {
         remplirMissionsParDefaut();
@@ -79,13 +86,11 @@ public class GestionnaireMissions : MonoBehaviour
     {
         instance = this;
 
-        // Si le tableau est vide, on le remplit avec les valeurs du document
         if (missions == null || missions.Length == 0)
         {
             remplirMissionsParDefaut();
         }
 
-        // Au début de la partie, aucune mission n'est terminée
         foreach (DonneesMission mission in missions)
         {
             mission.estTerminee = false;
@@ -100,10 +105,10 @@ public class GestionnaireMissions : MonoBehaviour
 
     void Update()
     {
-        // Rien ne se passe si le jeu n'est pas en cours (menu, pause, fin)
         if (!leJeuEstEnCours()) { return; }
 
-        // La mission 1 démarre toute seule peu après le début de la partie
+        ZoneBugDecor.verifierChuteGlobale();
+
         if (!mission1Lancee)
         {
             tempsDepuisDebutJeu += Time.deltaTime;
@@ -119,11 +124,6 @@ public class GestionnaireMissions : MonoBehaviour
         }
     }
 
-    // ------------------------------------------------------------------
-    // Données par défaut
-    // ------------------------------------------------------------------
-
-    // Remplit les 6 missions avec les noms, personnages et répliques du document
     public void remplirMissionsParDefaut()
     {
         missions = new DonneesMission[6];
@@ -165,7 +165,6 @@ public class GestionnaireMissions : MonoBehaviour
             "Vaincre le Grand Cône", 1);
     }
 
-    // Petite méthode qui crée une mission (évite de répéter le même code 6 fois)
     private DonneesMission creerMission(string nom, string personnage, string repliqueDebut, string repliqueEnCours, string repliqueFin, string objectif, int nombreEnnemis)
     {
         DonneesMission nouvelleMission = new DonneesMission();
@@ -180,33 +179,25 @@ public class GestionnaireMissions : MonoBehaviour
         return nouvelleMission;
     }
 
-    // ------------------------------------------------------------------
-    // Recherche automatique des objets de la scène
-    // ------------------------------------------------------------------
-
-    // Cherche les marqueurs, clochers et générateurs qui n'ont pas été assignés à la main.
-    // GameObject.Find ne trouve que les objets ACTIFS de la scène.
+    // GameObject.Find ne trouve que les objets actifs de la scène
     private void trouverReferencesDeLaScene()
     {
         for (int index = 0; index < missions.Length && index < nomsMarqueurs.Length; index++)
         {
             DonneesMission mission = missions[index];
 
-            // Marqueur de la mission
             if (mission.marqueur == null)
             {
                 GameObject objetMarqueur = chercherObjetParNom(nomsMarqueurs[index]);
                 if (objetMarqueur != null) { mission.marqueur = objetMarqueur.transform; }
             }
 
-            // Clocher des missions 2 à 5 (le clocher de la mission 6 est le marqueur, on ne le cherche pas)
             if (mission.clocherAssocie == null && index >= 1 && index <= 4)
             {
                 GameObject objetClocher = chercherObjetParNom("MissionMarker_M" + (index + 1) + "_Clocher");
                 if (objetClocher != null) { mission.clocherAssocie = objetClocher.GetComponentInChildren<Clocher>(true); }
             }
 
-            // Générateur d'ennemis : on regarde sur le marqueur et ses enfants
             if (mission.generateur == null && mission.marqueur != null)
             {
                 mission.generateur = mission.marqueur.GetComponentInChildren<GenerateurEnnemis>(true);
@@ -224,7 +215,6 @@ public class GestionnaireMissions : MonoBehaviour
         return objetTrouve;
     }
 
-    // Les générateurs ne doivent travailler que pendant leur mission
     private void desactiverTousLesGenerateurs()
     {
         foreach (DonneesMission mission in missions)
@@ -233,11 +223,6 @@ public class GestionnaireMissions : MonoBehaviour
         }
     }
 
-    // ------------------------------------------------------------------
-    // Méthodes publiques (utilisées par les autres scripts)
-    // ------------------------------------------------------------------
-
-    // Vrai si la mission peut démarrer : bonne mission, pas déjà finie, aucune autre en cours, précédente terminée
     public bool missionEstDisponible(int numeroMission)
     {
         if (!numeroEstValide(numeroMission)) { return false; }
@@ -253,7 +238,6 @@ public class GestionnaireMissions : MonoBehaviour
         return missions[numeroMission - 1].nom;
     }
 
-    // Nombre d'ennemis qu'il reste à vaincre dans la mission en cours
     public int ennemisRestants()
     {
         if (!numeroEstValide(missionActuelle)) { return 0; }
@@ -262,7 +246,6 @@ public class GestionnaireMissions : MonoBehaviour
         return restants;
     }
 
-    // Vrai si ce clocher est celui de la mission en cours
     public bool clocherEstActif(Clocher clocher)
     {
         if (!numeroEstValide(missionActuelle)) { return false; }
@@ -282,32 +265,30 @@ public class GestionnaireMissions : MonoBehaviour
         if (numeroMission == 1)
         {
             mission1Lancee = true;
-            etapeTutoriel = 0;
+            etapeTutoriel = EtapeTutoriel.Saut;
             minuterieTutoriel = 0.0f;
-            tempsDeCourse = 0.0f;
+            objectifTutoriel = "Saute (Espace)";
+            mesureDuSautEnCours = false;
         }
 
-        // On cherche encore les références, au cas où elles seraient apparues depuis le début
+        if (numeroMission - 1 < difficulteParMission.Length)
+        {
+            GestionnaireAttaques.multiplicateurDifficulte = difficulteParMission[numeroMission - 1];
+        }
+
         trouverReferencesDeLaScene();
 
-        // Les ennemis de la mission commencent à apparaître
         if (mission.generateur != null) { mission.generateur.activer(); }
 
-        // Briefing du personnage et objectif
         dire(mission.personnageBriefing, mission.repliqueDebut);
         afficherObjectif();
     }
 
-    // Appelé par Sante.cs quand un ennemi meurt
     public void ennemiElimine(GameObject ennemi)
     {
         if (ennemi == null) { return; }
         if (!numeroEstValide(missionActuelle)) { return; }
-
-        // Le tutoriel ne demande pas d'ennemi
         if (missionActuelle == 1) { return; }
-
-        // Un ennemi ne compte qu'une seule fois
         if (ennemisDejaComptes.Contains(ennemi)) { return; }
 
         // Mission 6 : seul le Grand Cône compte
@@ -322,7 +303,6 @@ public class GestionnaireMissions : MonoBehaviour
 
         DonneesMission mission = missions[missionActuelle - 1];
 
-        // À la moitié des ennemis, le personnage donne son conseil
         if (!repliqueEnCoursAffichee && ennemisVaincus * 2 >= mission.nombreEnnemisAVaincre && ennemisVaincus < mission.nombreEnnemisAVaincre)
         {
             repliqueEnCoursAffichee = true;
@@ -331,21 +311,18 @@ public class GestionnaireMissions : MonoBehaviour
 
         afficherObjectif();
 
-        // Tous les ennemis sont vaincus
         if (ennemisVaincus >= mission.nombreEnnemisAVaincre)
         {
-            // Plus besoin de nouveaux ennemis : on arrête le générateur pour laisser le joueur aller au clocher
             if (mission.generateur != null) { mission.generateur.desactiver(); }
-            // S'il y a un clocher à purifier, l'objectif a déjà changé (afficherObjectif plus haut)
+
+            // Sans clocher à purifier (ou mission 6), la mission est finie
             if (!(missionActuelle != 6 && mission.clocherAssocie != null))
             {
-                // Mission 6 (ou pas de clocher dans la scène) : la mission est finie
                 terminerMission(false);
             }
         }
     }
 
-    // Appelé par Clocher.cs quand le joueur a fini de purifier
     public void clocherPurifie(Clocher clocher)
     {
         if (!numeroEstValide(missionActuelle)) { return; }
@@ -356,10 +333,6 @@ public class GestionnaireMissions : MonoBehaviour
         terminerMission(true);
     }
 
-    // ------------------------------------------------------------------
-    // Méthodes privées
-    // ------------------------------------------------------------------
-
     private bool numeroEstValide(int numeroMission)
     {
         return missions != null && numeroMission >= 1 && numeroMission <= missions.Length;
@@ -367,12 +340,16 @@ public class GestionnaireMissions : MonoBehaviour
 
     private bool leJeuEstEnCours()
     {
-        // Sans gestionnaire de jeu (test d'une scène seule), on considère que le jeu tourne
         if (GestionnaireJeu.instance == null) { return true; }
         return GestionnaireJeu.instance.etatActuel == EtatJeu.Jeu;
     }
 
-    // Envoie une réplique à la boîte de dialogue (si elle existe et si le texte n'est pas vide)
+    private bool entreeBloquee()
+    {
+        if (GestionnaireJeu.instance == null) { return false; }
+        return GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu || GestionnaireJeu.instance.interfaceOuverte;
+    }
+
     private void dire(string personnage, string texte)
     {
         if (string.IsNullOrEmpty(texte)) { return; }
@@ -380,8 +357,7 @@ public class GestionnaireMissions : MonoBehaviour
         BoiteDialogue.instance.afficherReplique(personnage, texte);
     }
 
-    // Change le texte d'objectif dans le HUD
-    private void changerObjectifHud(string texte)
+    private void changerObjectifAffichage(string texte)
     {
         if (affichageJoueur == null)
         {
@@ -393,30 +369,27 @@ public class GestionnaireMissions : MonoBehaviour
         }
     }
 
-    // Écrit l'objectif de la mission en cours (avec le compteur d'ennemis)
     private void afficherObjectif()
     {
         if (!numeroEstValide(missionActuelle)) { return; }
         DonneesMission mission = missions[missionActuelle - 1];
 
-        // Mission 1 : l'objectif change selon l'étape du tutoriel (voir mettreAJourTutoriel)
         if (missionActuelle == 1)
         {
-            changerObjectifHud("Saute (Espace)");
+            changerObjectifAffichage(objectifTutoriel);
             return;
         }
 
         if (ennemisVaincus >= mission.nombreEnnemisAVaincre && missionActuelle != 6 && mission.clocherAssocie != null)
         {
-            changerObjectifHud("Purifie le clocher (maintiens E pendant 3 secondes)");
+            changerObjectifAffichage("Purifie le clocher (maintiens E pendant 3 secondes)");
         }
         else
         {
-            changerObjectifHud(mission.objectif + " (" + ennemisVaincus + "/" + mission.nombreEnnemisAVaincre + ")");
+            changerObjectifAffichage(mission.objectif + " (" + ennemisVaincus + "/" + mission.nombreEnnemisAVaincre + ")");
         }
     }
 
-    // Donne le pouvoir du clocher et un bonus de vie
     private void donnerPouvoir(string nomPouvoir)
     {
         trouverJoueur();
@@ -429,7 +402,6 @@ public class GestionnaireMissions : MonoBehaviour
             if (nomPouvoir == "SuperVitesse") { deplacement.debloquerSuperVitesse(); }
         }
 
-        // Chaque clocher purifié redonne de la vie
         Sante santeJoueur = joueur.GetComponent<Sante>();
         if (santeJoueur != null) { santeJoueur.soigner(100); }
     }
@@ -439,10 +411,10 @@ public class GestionnaireMissions : MonoBehaviour
         if (joueur == null)
         {
             joueur = GameObject.FindGameObjectWithTag("Player");
+            if (joueur != null) { rigidBodyJoueur = joueur.GetComponent<Rigidbody>(); }
         }
     }
 
-    // Termine la mission en cours : répliques de fin, générateur coupé, objectif suivant
     private void terminerMission(bool clocherViensDEtrePurifie)
     {
         int numeroTerminee = missionActuelle;
@@ -451,33 +423,37 @@ public class GestionnaireMissions : MonoBehaviour
         mission.estTerminee = true;
         missionActuelle = -1;
 
-        // On arrête les apparitions d'ennemis
         if (mission.generateur != null) { mission.generateur.desactiver(); }
 
-        // Réplique de fin du personnage
         dire(mission.personnageBriefing, mission.repliqueFin);
 
-        // Répliques de la purification d'un clocher
         if (clocherViensDEtrePurifie)
         {
             dire("GINETTE", repliquePurificationGinette);
             dire("MAÎTRE DU JEU", repliquePurificationMaitre);
         }
 
-        // Mission 6 finie : victoire après un petit délai
+        int recompense = 0;
+        if (numeroTerminee - 1 < recompensesEnArgent.Length) { recompense = recompensesEnArgent[numeroTerminee - 1]; }
+        if (recompense > 0 && Portefeuille.instance != null)
+        {
+            Portefeuille.instance.ajouterArgent(recompense);
+        }
+
         if (numeroTerminee == 6)
         {
             dire("HÉROS", repliqueVictoireJoueur);
-            changerObjectifHud("Le dernier clocher est purifié. Bravo, Président!");
+            changerObjectifAffichage("Le dernier clocher est purifié. Bravo, Président!");
             StartCoroutine(victoireApresDelai());
             return;
         }
 
-        // Sinon on indique la mission suivante
-        changerObjectifHud("Prochaine mission : " + missions[numeroTerminee].nom + " (va au marqueur et appuie sur E)");
+        string texteRecompense = "";
+        if (recompense > 0) { texteRecompense = "+" + recompense + " $ ! "; }
+        changerObjectifAffichage(texteRecompense + "Prochaine mission : " + missions[numeroTerminee].nom + " (va au marqueur et appuie sur E)");
     }
 
-    // Petite coroutine : on laisse le temps de lire la dernière réplique avant l'écran de victoire
+    // On laisse le temps de lire la dernière réplique avant l'écran de victoire
     private IEnumerator victoireApresDelai()
     {
         yield return new WaitForSecondsRealtime(delaiAvantVictoire);
@@ -487,70 +463,141 @@ public class GestionnaireMissions : MonoBehaviour
         }
     }
 
-    // ------------------------------------------------------------------
-    // Tutoriel (mission 1)
-    // ------------------------------------------------------------------
-
+    // Tutoriel : saut normal, magasin d'armes, super-saut, super-course jusqu'au marqueur de la mission 2
     private void mettreAJourTutoriel()
     {
-        if (etapeTutoriel == 0)
+        if (etapeTutoriel == EtapeTutoriel.Saut)
         {
-            // Étape 0 : on attend que le joueur saute
-            if (Input.GetKeyDown(KeyCode.Space))
+            if (!entreeBloquee() && Input.GetKeyDown(KeyCode.Space))
             {
-                etapeTutoriel = 1;
+                etapeTutoriel = EtapeTutoriel.ApresSaut;
                 minuterieTutoriel = 0.0f;
             }
         }
-        else if (etapeTutoriel == 1)
+        else if (etapeTutoriel == EtapeTutoriel.ApresSaut)
         {
-            // Étape 1 : on laisse le saut se faire, puis on débloque le super-saut
             minuterieTutoriel += Time.deltaTime;
-            if (minuterieTutoriel >= 1.0f)
+            if (minuterieTutoriel >= 1.2f)
             {
-                trouverJoueur();
-                if (joueur != null)
+                dire("MAÎTRE DU JEU", repliqueSautRate);
+                if (MagasinArmes.instance != null)
                 {
-                    DeplacementJoueur deplacement = joueur.GetComponent<DeplacementJoueur>();
-                    if (deplacement != null) { deplacement.debloquerSuperSaut(); }
+                    etapeTutoriel = EtapeTutoriel.Magasin;
+                    objectifTutoriel = "Va au sous-sol de Ti-Guy (magasin d'armes)";
+                    afficherObjectif();
                 }
-                dire("MAÎTRE DU JEU", repliqueSuperSaut);
-                changerObjectifHud("Cours (Shift + direction)");
-                etapeTutoriel = 2;
+                else
+                {
+                    commencerEtapeSuperSaut();
+                }
             }
         }
-        else if (etapeTutoriel == 2)
+        else if (etapeTutoriel == EtapeTutoriel.Magasin)
         {
-            // Étape 2 : le joueur doit courir (Shift + déplacement) pendant 1,5 seconde
-            bool veutBouger = Mathf.Abs(Input.GetAxis("Horizontal")) > 0.1f || Mathf.Abs(Input.GetAxis("Vertical")) > 0.1f;
-            if (Input.GetKey(KeyCode.LeftShift) && veutBouger)
+            // Le pistolet est offert au premier achat ; on attend que le magasin soit refermé
+            if (MagasinArmes.instance == null || (MagasinArmes.instance.premierAchatFait && !MagasinArmes.instance.magasinOuvert))
             {
-                tempsDeCourse += Time.deltaTime;
+                commencerEtapeSuperSaut();
             }
+        }
+        else if (etapeTutoriel == EtapeTutoriel.SuperSaut)
+        {
+            mesurerSuperSaut();
+        }
+        else if (etapeTutoriel == EtapeTutoriel.SuperCourse)
+        {
+            verifierArriveeAuMarqueur();
+        }
+    }
 
-            if (tempsDeCourse >= 1.5f)
-            {
-                trouverJoueur();
-                if (joueur != null)
-                {
-                    DeplacementJoueur deplacement = joueur.GetComponent<DeplacementJoueur>();
-                    if (deplacement != null) { deplacement.debloquerSuperVitesse(); }
-                }
-                dire("MAÎTRE DU JEU", repliqueSuperVitesse);
-                changerObjectifHud("Écoute le Maître du Jeu");
-                etapeTutoriel = 3;
-                minuterieTutoriel = 0.0f;
-            }
-        }
-        else if (etapeTutoriel == 3)
+    private void commencerEtapeSuperSaut()
+    {
+        trouverJoueur();
+        if (joueur != null)
         {
-            // Étape 3 : on laisse le temps de lire, puis le tutoriel est fini
-            minuterieTutoriel += Time.deltaTime;
-            if (minuterieTutoriel >= 4.0f)
-            {
-                etapeTutoriel = 4;
-                terminerMission(false);
-            }
+            DeplacementJoueur deplacement = joueur.GetComponent<DeplacementJoueur>();
+            if (deplacement != null) { deplacement.debloquerSuperSaut(); }
         }
+        dire("MAÎTRE DU JEU", repliqueSuperSaut);
+        objectifTutoriel = "Essaie ton super-saut (Espace) : saute à " + hauteurSuperSaut + " m de haut";
+        afficherObjectif();
+        etapeTutoriel = EtapeTutoriel.SuperSaut;
+        mesureDuSautEnCours = false;
+    }
+
+    // La hauteur se mesure depuis la position de décollage, notée quand on appuie sur Espace au sol
+    private void mesurerSuperSaut()
+    {
+        trouverJoueur();
+        if (joueur == null) { return; }
+
+        float vitesseVerticale = 0.0f;
+        if (rigidBodyJoueur != null) { vitesseVerticale = rigidBodyJoueur.linearVelocity.y; }
+
+        if (!entreeBloquee() && Input.GetKeyDown(KeyCode.Space) && Mathf.Abs(vitesseVerticale) < 0.5f)
+        {
+            hauteurDecollage = joueur.transform.position.y;
+            mesureDuSautEnCours = true;
+            tempsDepuisDecollage = 0.0f;
+        }
+
+        if (!mesureDuSautEnCours) { return; }
+
+        tempsDepuisDecollage += Time.deltaTime;
+        float hauteurAtteinte = joueur.transform.position.y - hauteurDecollage;
+
+        if (hauteurAtteinte >= hauteurSuperSaut)
+        {
+            commencerEtapeSuperCourse();
+        }
+        else if (tempsDepuisDecollage > 0.5f && Mathf.Abs(vitesseVerticale) < 0.1f && hauteurAtteinte < 0.3f)
+        {
+            mesureDuSautEnCours = false;
+        }
+    }
+
+    private void commencerEtapeSuperCourse()
+    {
+        trouverJoueur();
+        if (joueur != null)
+        {
+            DeplacementJoueur deplacement = joueur.GetComponent<DeplacementJoueur>();
+            if (deplacement != null) { deplacement.debloquerSuperVitesse(); }
+        }
+        dire("MAÎTRE DU JEU", repliqueSuperVitesse);
+        objectifTutoriel = "Cours jusqu'au marqueur de la mission 2";
+        afficherObjectif();
+        etapeTutoriel = EtapeTutoriel.SuperCourse;
+        minuterieTutoriel = 0.0f;
+    }
+
+    private void verifierArriveeAuMarqueur()
+    {
+        trouverJoueur();
+        if (joueur == null) { return; }
+
+        Transform marqueurMission2 = null;
+        if (missions.Length > 1) { marqueurMission2 = missions[1].marqueur; }
+
+        // Sans marqueur dans la scène, on termine après un délai pour ne pas bloquer le jeu
+        if (marqueurMission2 == null)
+        {
+            minuterieTutoriel += Time.deltaTime;
+            if (minuterieTutoriel >= 8.0f) { finirTutoriel(); }
+            return;
+        }
+
+        Vector3 difference = marqueurMission2.position - joueur.transform.position;
+        difference.y = 0.0f;
+        if (difference.magnitude <= distanceArriveeMarqueur)
+        {
+            finirTutoriel();
+        }
+    }
+
+    private void finirTutoriel()
+    {
+        etapeTutoriel = EtapeTutoriel.Fin;
+        terminerMission(false);
     }
 }

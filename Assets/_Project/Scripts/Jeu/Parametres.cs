@@ -18,10 +18,8 @@ public class Parametres : MonoBehaviour
     [Header("Audio")]
     public AudioMixer melangeurAudio;
 
-    // Le volume ne peut pas être zéro à cause du logarithme
     private const float volumeMinimum = 0.0001f;
 
-    // Noms utilisés pour sauvegarder dans PlayerPrefs
     private const string cleInversion = "InversionAxeY";
     private const string cleGeneral = "VolumeGeneral";
     private const string cleMusique = "VolumeMusique";
@@ -30,20 +28,17 @@ public class Parametres : MonoBehaviour
 
     private void Awake()
     {
-        // On lit l'inversion le plus tôt possible pour que la caméra la connaisse
         inversionAxeY = PlayerPrefs.GetInt(cleInversion, 0) == 1;
     }
 
     private void Start()
     {
-        // Case d'inversion
         if (caseInversionY != null)
         {
             caseInversionY.SetIsOnWithoutNotify(inversionAxeY);
             caseInversionY.onValueChanged.AddListener(changerInversionY);
         }
 
-        // Volumes : on charge, on applique au mixer, puis on écoute les changements
         if (curseurVolumeGeneral != null)
         {
             float valeurGenerale = chargerCurseur(curseurVolumeGeneral, cleGeneral, 1f);
@@ -81,7 +76,6 @@ public class Parametres : MonoBehaviour
         return valeurSauvegardee;
     }
 
-    // Méthodes appelées quand le joueur bouge un curseur ou coche la case
     private void changerInversionY(bool estCoche)
     {
         inversionAxeY = estCoche;
@@ -133,7 +127,6 @@ public class Parametres : MonoBehaviour
         }
         else if (nomParametreMixer == "VolumeGeneral")
         {
-            // Sans mixer, on règle au moins le volume général
             AudioListener.volume = valeurSecurisee;
         }
     }

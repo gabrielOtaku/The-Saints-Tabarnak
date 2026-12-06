@@ -11,7 +11,6 @@ public class GestionnaireMusique : MonoBehaviour
     public AudioClip[] musiquesParAmbiance;
 
     [Header("Audio")]
-    // Groupe « Musique » de l'AudioMixer : le volume Musique du menu agit dessus
     [SerializeField] private AudioMixerGroup groupeMusique;
     [SerializeField][Range(0.5f, 10f)] private float dureeDuFondu = 2f;
     [SerializeField][Range(0f, 1f)] private float volumeDesSources = 1f;
@@ -33,7 +32,6 @@ public class GestionnaireMusique : MonoBehaviour
 
     private void Awake()
     {
-        // On crée les deux sources audio nécessaires au fondu enchaîné
         sourceActive = creerSource();
         sourceInactive = creerSource();
     }
@@ -47,7 +45,6 @@ public class GestionnaireMusique : MonoBehaviour
     // Change l'ambiance avec un fondu enchaîné
     public void jouerAmbiance(AmbianceMusicale ambiance)
     {
-        // Rien à faire si c'est déjà l'ambiance en cours
         if (musiqueDejaLancee && ambiance == ambianceActuelle)
         {
             return;
@@ -55,7 +52,6 @@ public class GestionnaireMusique : MonoBehaviour
         musiqueDejaLancee = true;
         ambianceActuelle = ambiance;
 
-        // On cherche le clip correspondant (peut être vide : alors on fait juste un fondu vers le silence)
         AudioClip nouveauClip = null;
         int index = (int)ambiance;
         if (musiquesParAmbiance != null && index < musiquesParAmbiance.Length)
@@ -63,7 +59,6 @@ public class GestionnaireMusique : MonoBehaviour
             nouveauClip = musiquesParAmbiance[index];
         }
 
-        // La source qui jouait devient la source qui disparaît, et l'inverse
         AudioSource sourceTemporaire = sourceActive;
         sourceActive = sourceInactive;
         sourceInactive = sourceTemporaire;
@@ -79,7 +74,6 @@ public class GestionnaireMusique : MonoBehaviour
         progressionDuFondu = 0f;
     }
 
-    // Appelée quand la partie démarre ou reprend : met la musique d'exploration si besoin
     public void musiqueDeJeu()
     {
         bool musiqueDeMenuOuDeFin = ambianceActuelle == AmbianceMusicale.Menu
@@ -135,16 +129,13 @@ public class GestionnaireMusique : MonoBehaviour
         {
             return;
         }
-        // On ne touche pas aux autres ambiances (Boss, Menu, Victoire, Défaite)
         if (ambianceActuelle != AmbianceMusicale.Exploration && ambianceActuelle != AmbianceMusicale.Combat)
         {
             return;
         }
 
-        // Le temps de combat qui reste diminue sans cesse
         tempsRestantEnCombat -= Time.unscaledDeltaTime;
 
-        // On vérifie seulement deux fois par seconde pour ne pas ralentir le jeu
         delaiAvantVerification -= Time.unscaledDeltaTime;
         if (delaiAvantVerification <= 0f)
         {
@@ -179,7 +170,6 @@ public class GestionnaireMusique : MonoBehaviour
         GameObject[] tousLesEnnemis = GameObject.FindGameObjectsWithTag("Ennemi");
         foreach (GameObject ennemi in tousLesEnnemis)
         {
-            // Un ennemi mort ne compte pas
             Sante santeEnnemi = ennemi.GetComponent<Sante>();
             if (santeEnnemi != null && santeEnnemi.estMort)
             {

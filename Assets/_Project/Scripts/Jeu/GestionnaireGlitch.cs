@@ -13,7 +13,6 @@ public class GestionnaireGlitch : MonoBehaviour
 
     [Header("Réglages")]
     [SerializeField] private bool glitchsActifs = true;
-    // Touche F9 pour déclencher un glitch tout de suite (pratique pour tester)
     [SerializeField] private bool toucheDeTestActive = true;
 
     private TypeGlitch glitchEnCours = TypeGlitch.Aucun;
@@ -25,14 +24,11 @@ public class GestionnaireGlitch : MonoBehaviour
     private GameObject joueur;
     private Animator animateur;
 
-    // Glitch 1 : le personnage flotte
     private Transform modeleVisuel;
     private Vector3 positionLocaleDeDepart;
 
-    // Glitch 2 : le personnage clignote
     private List<Renderer> rendusDuJoueur = new List<Renderer>();
 
-    // Glitch 3 : le champ de vision saute
     private CinemachineCamera cameraCinemachine;
     private Camera cameraPrincipale;
     private float champDeVisionDeDepart;
@@ -44,7 +40,6 @@ public class GestionnaireGlitch : MonoBehaviour
 
     private void Update()
     {
-        // Si on n'est pas en jeu, on annule tout de suite ce qui reste d'un glitch
         bool enJeu = GestionnaireJeu.instance != null && GestionnaireJeu.instance.etatActuel == EtatJeu.Jeu;
         if (!enJeu)
         {
@@ -55,14 +50,17 @@ public class GestionnaireGlitch : MonoBehaviour
             return;
         }
 
-        // Un glitch est en cours : on le fait avancer
         if (glitchEnCours != TypeGlitch.Aucun)
         {
             mettreAJourGlitch();
             return;
         }
 
-        // Touche de test
+        if (GestionnaireJeu.instance.interfaceOuverte)
+        {
+            return;
+        }
+
         if (toucheDeTestActive && Input.GetKeyDown(KeyCode.F9))
         {
             declencherGlitchAleatoire();
@@ -74,7 +72,6 @@ public class GestionnaireGlitch : MonoBehaviour
             return;
         }
 
-        // On attend le prochain glitch
         tempsAvantProchainGlitch -= Time.deltaTime;
         if (tempsAvantProchainGlitch <= 0f)
         {
@@ -84,7 +81,6 @@ public class GestionnaireGlitch : MonoBehaviour
 
     private void OnDisable()
     {
-        // Si le script est désactivé, on remet tout comme avant
         annulerGlitch();
     }
 
@@ -98,7 +94,6 @@ public class GestionnaireGlitch : MonoBehaviour
             return;
         }
 
-        // Pas de glitch sur un joueur mort (ça pourrait casser son animation)
         Sante santeJoueur = joueur.GetComponent<Sante>();
         if (santeJoueur != null && santeJoueur.estMort)
         {
@@ -125,17 +120,14 @@ public class GestionnaireGlitch : MonoBehaviour
             commencerPoseDeMannequin();
         }
 
-        // Si le glitch a bien démarré, le Maître du jeu s'explique
         if (glitchEnCours != TypeGlitch.Aucun && BoiteDialogue.instance != null)
         {
             BoiteDialogue.instance.afficherReplique("MAÎTRE DU JEU", "C'est pas un bug, c'est une fonctionnalité.");
         }
     }
 
-    // ---------- Glitch 1 : le personnage flotte 1 seconde ----------
     private void commencerFlotte()
     {
-        // On monte seulement le modèle visuel (enfant), jamais le corps physique
         if (animateur == null || animateur.transform == joueur.transform)
         {
             return;
@@ -146,10 +138,8 @@ public class GestionnaireGlitch : MonoBehaviour
         glitchEnCours = TypeGlitch.Flotte;
     }
 
-    // ---------- Glitch 2 : le personnage clignote ----------
     private void commencerClignotement()
     {
-        // On retient seulement les rendus déjà visibles pour bien les remettre après
         rendusDuJoueur.Clear();
         Renderer[] tousLesRendus = joueur.GetComponentsInChildren<Renderer>();
         foreach (Renderer rendu in tousLesRendus)
@@ -169,7 +159,6 @@ public class GestionnaireGlitch : MonoBehaviour
         glitchEnCours = TypeGlitch.Clignotement;
     }
 
-    // ---------- Glitch 3 : le champ de vision saute ----------
     private void commencerChampDeVision()
     {
         // La caméra Cinemachine écrase le champ de vision de la vraie caméra : on modifie donc la Cinemachine
@@ -206,14 +195,12 @@ public class GestionnaireGlitch : MonoBehaviour
         glitchEnCours = TypeGlitch.ChampDeVision;
     }
 
-    // ---------- Glitch 4 : le personnage se met en T-pose rapidement ----------
     private void commencerPoseDeMannequin()
     {
         if (animateur == null)
         {
             return;
         }
-        // Rebind remet le squelette dans sa pose de base (la T-pose), puis on arrête l'Animator
         animateur.Rebind();
         animateur.enabled = false;
         tempsRestantGlitch = 0.8f;
@@ -240,7 +227,6 @@ public class GestionnaireGlitch : MonoBehaviour
             {
                 minuteurDuGlitch = 0.1f;
                 etatAlterne = !etatAlterne;
-                // etatAlterne = true veut dire « caché »
                 foreach (Renderer rendu in rendusDuJoueur)
                 {
                     if (rendu != null)

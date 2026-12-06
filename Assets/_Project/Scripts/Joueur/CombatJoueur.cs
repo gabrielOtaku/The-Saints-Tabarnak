@@ -2,61 +2,92 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Combat du joueur : poing, pied et pistolet. À mettre sur JoueurPrincipal.
+// Combat du joueur : poing, pied, bâton, pistolet et fusil. À mettre sur JoueurPrincipal.
 public class CombatJoueur : MonoBehaviour
 {
-    [Header("Combat au corps à corps")]
+    [Header("Mains nues")]
     [SerializeField] private float degatsPoing = 15f;
     [SerializeField] private float degatsPied = 25f;
     [Tooltip("Distance devant le joueur où les coups touchent")]
     [SerializeField] [Range(0.5f, 3f)] private float distanceCoup = 1.2f;
     [SerializeField] [Range(0.5f, 3f)] private float rayonCoup = 1.2f;
-    [Tooltip("Temps d'attente entre deux coups de poing")]
     [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDePoing = 0.4f;
-    [Tooltip("Temps d'attente après un coup de pied")]
     [SerializeField] [Range(0.1f, 2f)] private float delaiApresCoupDePied = 0.7f;
     [Tooltip("Temps avant que le coup touche, pour suivre l'animation")]
     [SerializeField] [Range(0f, 0.5f)] private float delaiAvantImpact = 0.2f;
 
-    [Header("Pistolet")]
-    public GameObject modelePistolet;
-    [SerializeField] private float degatsBalle = 20f;
-    public int munitionsMaximum = 12;
-    public int munitionsActuelles = 12;
-    [SerializeField] [Range(0.05f, 1f)] private float delaiEntreTirs = 0.25f;
-    [SerializeField] [Range(0.5f, 3f)] private float dureeRecharge = 1.5f;
-    [SerializeField] [Range(10f, 200f)] private float porteeTir = 60f;
+    [Header("Bâton de hockey")]
+    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDeBaton = 0.65f;
+    [SerializeField] [Range(0f, 0.5f)] private float delaiAvantImpactBaton = 0.25f;
+
+    [Header("Armes à feu")]
+    [SerializeField] [Range(0.05f, 1f)] private float delaiEntreTirsPistolet = 0.25f;
+    [SerializeField] [Range(0.3f, 2f)] private float delaiEntreTirsFusil = 0.9f;
+    [SerializeField] [Range(0.5f, 4f)] private float dureeRechargePistolet = 1.5f;
+    [SerializeField] [Range(0.5f, 4f)] private float dureeRechargeFusil = 2.2f;
 
     [Header("Effets (optionnels)")]
     public ParticleSystem effetDeTir;
     public AudioSource sonDuTir;
+    public AudioSource sonDeRecharge;
+    public AudioSource sonDuCoup;
 
     private Animator animateur;
     private Sante santeJoueur;
-    private bool armeEquipee = false;
+    private SystemeArmes systemeArmes;
     private bool enRecharge = false;
+    private TypeArme armeEnRecharge;
     private float tempsProchainTir;
     private float tempsProchainCoup;
     private Coroutine coroutineRecharge;
 
     private void Start()
     {
-        animateur = GetComponentInChildren<Animator>();
         santeJoueur = GetComponent<Sante>();
+        rafraichirAnimateur();
+    }
 
-        // On commence les mains nues
-        munitionsActuelles = munitionsMaximum;
-        changerArme(false);
+    // Appelé quand on change de modèle (homme/femme) : replace aussi les armes dans la main droite
+    public void rafraichirAnimateur()
+    {
+        animateur = GetComponentInChildren<Animator>();
+        if (systemeArmes == null)
+        {
+            systemeArmes = GetComponent<SystemeArmes>();
+        }
+        placerModelesArmesDansLaMain();
+        if (systemeArmes != null)
+        {
+            systemeArmes.synchroniserAnimateur();
+        }
+    }
+
+    private void placerModelesArmesDansLaMain()
+    {
+        if (animateur == null || systemeArmes == null || systemeArmes.modelesArmes == null || !animateur.isHuman)
+        {
+            return;
+        }
+        Transform mainDroite = animateur.GetBoneTransform(HumanBodyBones.RightHand);
+        if (mainDroite == null)
+        {
+            return;
+        }
+        foreach (GameObject modele in systemeArmes.modelesArmes)
+        {
+            if (modele != null && modele.transform.parent != mainDroite)
+            {
+                modele.transform.SetParent(mainDroite, false);
+            }
+        }
     }
 
     private void Update()
     {
-        // On ignore le clavier et la souris quand on n'est pas en train de jouer (menu, pause, fin)
-        if (GestionnaireJeu.instance != null && GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu)
+        if (GestionnaireJeu.instance != null && (GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu || GestionnaireJeu.instance.interfaceOuverte))
         {
             return;
         }
-        // Pas de combat en pause ni quand le joueur est mort
         if (Time.timeScale == 0f)
         {
             return;
@@ -66,61 +97,42 @@ public class CombatJoueur : MonoBehaviour
             return;
         }
 
-        gererChoixArme();
+        TypeArme arme = TypeArme.MainsNues;
+        if (systemeArmes != null)
+        {
+            arme = systemeArmes.armeEquipee;
+        }
+
+        // Changer d'arme pendant une recharge l'annule
+        if (enRecharge && arme != armeEnRecharge)
+        {
+            annulerRecharge();
+        }
 
         if (Input.GetKeyDown(KeyCode.F))
         {
             donnerCoupDePied();
         }
 
-        if (armeEquipee)
+        if (arme == TypeArme.MainsNues)
         {
-            gererPistolet();
-        }
-        else if (Input.GetButtonDown("Fire1"))
-        {
-            donnerCoupDePoing();
-        }
-    }
-
-    // Touche 1 = mains nues, touche 2 = pistolet
-    private void gererChoixArme()
-    {
-        if (Input.GetKeyDown(KeyCode.Alpha1) && armeEquipee)
-        {
-            changerArme(false);
-        }
-        if (Input.GetKeyDown(KeyCode.Alpha2) && !armeEquipee)
-        {
-            changerArme(true);
-        }
-    }
-
-    private void changerArme(bool pistoletEquipe)
-    {
-        armeEquipee = pistoletEquipe;
-
-        // Si on change d'arme pendant la recharge, la recharge est annulée
-        if (enRecharge)
-        {
-            if (coroutineRecharge != null)
+            if (Input.GetButtonDown("Fire1"))
             {
-                StopCoroutine(coroutineRecharge);
+                donnerCoupDePoing();
             }
-            enRecharge = false;
         }
-
-        if (modelePistolet != null)
+        else if (arme == TypeArme.BatonHockey)
         {
-            modelePistolet.SetActive(pistoletEquipe);
+            if (Input.GetButtonDown("Fire1"))
+            {
+                donnerCoupDeBaton();
+            }
         }
-        if (animateur != null)
+        else
         {
-            animateur.SetBool("Arme", pistoletEquipe);
+            gererArmeAFeu(arme);
         }
     }
-
-    // ---------- Corps à corps ----------
 
     private void donnerCoupDePoing()
     {
@@ -131,11 +143,9 @@ public class CombatJoueur : MonoBehaviour
         tempsProchainCoup = Time.time + delaiEntreCoupsDePoing;
 
         orienterVersLaCamera();
-        if (animateur != null)
-        {
-            animateur.SetTrigger("Frappe");
-        }
-        StartCoroutine(frapperApresDelai(degatsPoing));
+        envoyerTrigger("Frappe");
+        jouerSon(sonDuCoup);
+        StartCoroutine(frapperApresDelai(delaiAvantImpact, distanceCoup, rayonCoup, degatsPoing));
     }
 
     private void donnerCoupDePied()
@@ -147,27 +157,42 @@ public class CombatJoueur : MonoBehaviour
         tempsProchainCoup = Time.time + delaiApresCoupDePied;
 
         orienterVersLaCamera();
-        if (animateur != null)
+        envoyerTrigger("Pied");
+        jouerSon(sonDuCoup);
+        StartCoroutine(frapperApresDelai(delaiAvantImpact, distanceCoup, rayonCoup, degatsPied));
+    }
+
+    // Le bâton touche large : la sphère couvre toute la portée de l'arme
+    private void donnerCoupDeBaton()
+    {
+        if (Time.time < tempsProchainCoup)
         {
-            animateur.SetTrigger("Pied");
+            return;
         }
-        StartCoroutine(frapperApresDelai(degatsPied));
+        tempsProchainCoup = Time.time + delaiEntreCoupsDeBaton;
+
+        float portee = systemeArmes.porteeArme(TypeArme.BatonHockey);
+        float degats = systemeArmes.degatsArme(TypeArme.BatonHockey);
+
+        orienterVersLaCamera();
+        envoyerTrigger("Frappe");
+        jouerSon(sonDuCoup);
+        StartCoroutine(frapperApresDelai(delaiAvantImpactBaton, portee * 0.4f, portee * 0.6f, degats));
     }
 
     // On attend un peu pour que le coup touche au bon moment dans l'animation
-    private IEnumerator frapperApresDelai(float degats)
+    private IEnumerator frapperApresDelai(float delai, float distanceCentre, float rayon, float degats)
     {
-        yield return new WaitForSeconds(delaiAvantImpact);
-        frapperDevantLeJoueur(degats);
+        yield return new WaitForSeconds(delai);
+        frapperDevantLeJoueur(distanceCentre, rayon, degats);
     }
 
-    private void frapperDevantLeJoueur(float degats)
+    private void frapperDevantLeJoueur(float distanceCentre, float rayon, float degats)
     {
-        // Zone de frappe : une sphère devant le joueur, à hauteur de poitrine
-        Vector3 centreFrappe = transform.position + Vector3.up * 1f + transform.forward * distanceCoup;
-        Collider[] collisionneursTouches = Physics.OverlapSphere(centreFrappe, rayonCoup);
+        Vector3 centreFrappe = transform.position + Vector3.up * 1f + transform.forward * distanceCentre;
+        Collider[] collisionneursTouches = Physics.OverlapSphere(centreFrappe, rayon);
 
-        // Un ennemi a parfois plusieurs colliders : on garde une liste pour ne le frapper qu'une fois
+        // Un ennemi a parfois plusieurs colliders : on ne le frappe qu'une fois
         List<Sante> ennemisDejaTouches = new List<Sante>();
 
         foreach (Collider collisionneur in collisionneursTouches)
@@ -191,83 +216,147 @@ public class CombatJoueur : MonoBehaviour
         }
     }
 
-    // ---------- Pistolet ----------
-
-    private void gererPistolet()
+    private void gererArmeAFeu(TypeArme arme)
     {
-        // Touche R = recharger
         if (Input.GetKeyDown(KeyCode.R))
         {
             recharger();
         }
 
-        // Clic gauche maintenu = tir en continu selon la cadence
-        if (Input.GetButton("Fire1"))
+        // Le pistolet tire en continu, le fusil coup par coup
+        bool veutTirer = false;
+        if (arme == TypeArme.Pistolet)
         {
-            tirer();
+            veutTirer = Input.GetButton("Fire1");
+        }
+        else
+        {
+            veutTirer = Input.GetButtonDown("Fire1");
+        }
+
+        if (veutTirer)
+        {
+            tirer(arme);
         }
     }
 
-    private void tirer()
+    private void tirer(TypeArme arme)
     {
-        if (enRecharge || Time.time < tempsProchainTir)
+        if (systemeArmes == null || enRecharge || Time.time < tempsProchainTir)
         {
             return;
         }
 
-        // Plus de balles : on recharge automatiquement
-        if (munitionsActuelles <= 0)
+        if (systemeArmes.munitionsActuelles() <= 0)
         {
             recharger();
             return;
         }
 
-        tempsProchainTir = Time.time + delaiEntreTirs;
-        munitionsActuelles = munitionsActuelles - 1;
+        if (arme == TypeArme.Pistolet)
+        {
+            tempsProchainTir = Time.time + delaiEntreTirsPistolet;
+        }
+        else
+        {
+            tempsProchainTir = Time.time + delaiEntreTirsFusil;
+        }
+        systemeArmes.utiliserMunition();
 
         orienterVersLaCamera();
-        if (animateur != null)
-        {
-            animateur.SetTrigger("Tir");
-        }
+        envoyerTrigger("Tir");
         if (effetDeTir != null)
         {
             effetDeTir.Play();
         }
-        if (sonDuTir != null)
+        jouerSon(sonDuTir);
+
+        if (arme == TypeArme.Pistolet)
         {
-            sonDuTir.Play();
+            tirerAuPistolet();
+        }
+        else
+        {
+            tirerAuFusil();
         }
 
-        lancerRayonDeTir();
-
-        // Chargeur vide après ce tir : recharge automatique
-        if (munitionsActuelles <= 0)
+        // Chargeur vide : recharge automatique
+        if (systemeArmes.munitionsActuelles() <= 0)
         {
             recharger();
         }
     }
 
-    // Le rayon part du centre de l'écran (la mire) pour tirer là où la caméra regarde
-    private void lancerRayonDeTir()
+    private void tirerAuPistolet()
     {
         Camera cameraPrincipale = Camera.main;
         if (cameraPrincipale == null)
         {
             return;
         }
-
         Ray rayon = cameraPrincipale.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        Sante santeTouchee = trouverEnnemiTouche(rayon, systemeArmes.porteeArme(TypeArme.Pistolet));
+        if (santeTouchee != null)
+        {
+            santeTouchee.recevoirDegats(systemeArmes.degatsArme(TypeArme.Pistolet));
+        }
+    }
 
+    // Plusieurs rayons dispersés dans un cône. Les plombs d'un même ennemi s'additionnent en un seul coup.
+    private void tirerAuFusil()
+    {
+        Camera cameraPrincipale = Camera.main;
+        if (cameraPrincipale == null)
+        {
+            return;
+        }
+        Ray rayonCentral = cameraPrincipale.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        float portee = systemeArmes.porteeArme(TypeArme.FusilAPompe);
+        float degatsParPlomb = systemeArmes.degatsArme(TypeArme.FusilAPompe);
+        float ouvertureDuCone = Mathf.Tan(systemeArmes.angleDuConeDuFusil() * Mathf.Deg2Rad);
+
+        List<Sante> ennemisTouches = new List<Sante>();
+        List<float> degatsTotaux = new List<float>();
+
+        for (int plomb = 0; plomb < systemeArmes.nombreDePlombsDuFusil(); plomb++)
+        {
+            Vector2 decalage = Random.insideUnitCircle * ouvertureDuCone;
+            Vector3 direction = rayonCentral.direction + cameraPrincipale.transform.right * decalage.x + cameraPrincipale.transform.up * decalage.y;
+            Ray rayonPlomb = new Ray(rayonCentral.origin, direction.normalized);
+
+            Sante santeTouchee = trouverEnnemiTouche(rayonPlomb, portee);
+            if (santeTouchee == null)
+            {
+                continue;
+            }
+
+            int positionDansLaListe = ennemisTouches.IndexOf(santeTouchee);
+            if (positionDansLaListe < 0)
+            {
+                ennemisTouches.Add(santeTouchee);
+                degatsTotaux.Add(degatsParPlomb);
+            }
+            else
+            {
+                degatsTotaux[positionDansLaListe] = degatsTotaux[positionDansLaListe] + degatsParPlomb;
+            }
+        }
+
+        for (int index = 0; index < ennemisTouches.Count; index++)
+        {
+            ennemisTouches[index].recevoirDegats(degatsTotaux[index]);
+        }
+    }
+
+    // Renvoie l'ennemi vivant touché en premier par le rayon, ou null si un mur (ou rien) vient avant
+    private Sante trouverEnnemiTouche(Ray rayon, float portee)
+    {
         // La caméra est derrière le joueur : on rallonge le rayon de cette distance
-        float distanceCameraJoueur = Vector3.Distance(cameraPrincipale.transform.position, transform.position);
-        float longueurRayon = porteeTir + distanceCameraJoueur;
-
+        float longueurRayon = portee + Vector3.Distance(rayon.origin, transform.position);
         Debug.DrawRay(rayon.origin, rayon.direction * longueurRayon, Color.red, 1f);
 
         RaycastHit[] touches = Physics.RaycastAll(rayon, longueurRayon, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
-        // On cherche l'objet le plus proche qui n'est pas le joueur lui-même
         bool aTouche = false;
         RaycastHit plusProcheTouche = new RaycastHit();
         float distanceMinimale = float.MaxValue;
@@ -288,20 +377,20 @@ public class CombatJoueur : MonoBehaviour
 
         if (!aTouche)
         {
-            return;
+            return null;
         }
 
         Sante santeTouchee = plusProcheTouche.collider.GetComponentInParent<Sante>();
         if (santeTouchee != null && santeTouchee.gameObject.CompareTag("Ennemi") && !santeTouchee.estMort)
         {
-            santeTouchee.recevoirDegats(degatsBalle);
+            return santeTouchee;
         }
+        return null;
     }
 
     private void recharger()
     {
-        // Inutile de recharger si on recharge déjà ou si le chargeur est plein
-        if (enRecharge || munitionsActuelles >= munitionsMaximum)
+        if (systemeArmes == null || enRecharge || !systemeArmes.peutRecharger())
         {
             return;
         }
@@ -311,9 +400,43 @@ public class CombatJoueur : MonoBehaviour
     private IEnumerator attendreRecharge()
     {
         enRecharge = true;
-        yield return new WaitForSeconds(dureeRecharge);
-        munitionsActuelles = munitionsMaximum;
+        armeEnRecharge = systemeArmes.armeEquipee;
+        jouerSon(sonDeRecharge);
+
+        float duree = dureeRechargePistolet;
+        if (armeEnRecharge == TypeArme.FusilAPompe)
+        {
+            duree = dureeRechargeFusil;
+        }
+        yield return new WaitForSeconds(duree);
+
+        systemeArmes.remplirChargeur();
         enRecharge = false;
+    }
+
+    private void annulerRecharge()
+    {
+        if (coroutineRecharge != null)
+        {
+            StopCoroutine(coroutineRecharge);
+        }
+        enRecharge = false;
+    }
+
+    private void envoyerTrigger(string nomTrigger)
+    {
+        if (animateur != null)
+        {
+            animateur.SetTrigger(nomTrigger);
+        }
+    }
+
+    private void jouerSon(AudioSource source)
+    {
+        if (source != null)
+        {
+            source.Play();
+        }
     }
 
     // Le joueur se tourne dans la direction de la caméra pour frapper ou tirer là où on vise

@@ -1,21 +1,18 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// À mettre sur un objet MissionMarker_Mx_Clocher avec un collider en « Is Trigger ».
-// Quand les ennemis de la mission sont vaincus, on maintient E pendant 3 secondes pour purifier.
+// Sur un objet MissionMarker_Mx_Clocher avec un collider « Is Trigger » : maintenir E pour purifier.
 public class Clocher : MonoBehaviour
 {
     [Header("Pouvoir donné")]
-    // Valeurs possibles : "SuperSaut", "SuperVitesse", "Vie"
+    // "SuperSaut", "SuperVitesse" ou "Vie"
     public string pouvoirDonne = "SuperSaut";
 
     [Header("Purification")]
     [SerializeField][Range(1.0f, 10.0f)] private float dureePurification = 3.0f;
 
     [Header("Facultatif")]
-    // Image de type « Filled » : sa valeur fillAmount montre la progression
     [SerializeField] private Image barreProgression;
-    // Objet activé quand le clocher est purifié (lumière, particules...)
     [SerializeField] private GameObject effetPurification;
 
     private bool joueurDansZone;
@@ -25,14 +22,12 @@ public class Clocher : MonoBehaviour
 
     void Reset()
     {
-        // Le collider doit être un trigger pour détecter le joueur
         Collider colliderDeLaZone = GetComponent<Collider>();
         if (colliderDeLaZone != null) { colliderDeLaZone.isTrigger = true; }
     }
 
     void Start()
     {
-        // Au départ : pas d'effet et pas de barre
         if (effetPurification != null) { effetPurification.SetActive(false); }
         mettreAJourBarre();
     }
@@ -44,22 +39,23 @@ public class Clocher : MonoBehaviour
         GestionnaireMissions gestionnaire = GestionnaireMissions.instance;
         if (gestionnaire == null) { return; }
 
-        // Pas d'action quand le jeu n'est pas en cours (pause, menu...)
-        if (GestionnaireJeu.instance != null && GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu) { return; }
+        if (GestionnaireJeu.instance != null && (GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu || GestionnaireJeu.instance.interfaceOuverte))
+        {
+            progression = 0.0f;
+            mettreAJourBarre();
+            return;
+        }
 
-        // Cas 1 : ce n'est pas le clocher de la mission en cours
         if (!gestionnaire.clocherEstActif(this))
         {
             progression = 0.0f;
             afficherAideTexte("Ce clocher n'est pas accessible pour l'instant.");
         }
-        // Cas 2 : il reste des ennemis à vaincre
         else if (gestionnaire.ennemisRestants() > 0)
         {
             progression = 0.0f;
             afficherAideTexte("Élimine d'abord les ennemis (" + gestionnaire.ennemisRestants() + " restants)");
         }
-        // Cas 3 : tout est prêt, il faut maintenir E
         else if (Input.GetKey(KeyCode.E))
         {
             progression += Time.deltaTime / dureePurification;
@@ -71,7 +67,6 @@ public class Clocher : MonoBehaviour
         }
         else
         {
-            // E relâchée : on recommence à zéro
             progression = 0.0f;
             afficherAideTexte("[E] Maintiens pour purifier le clocher");
         }
@@ -101,7 +96,7 @@ public class Clocher : MonoBehaviour
         cacherAideSiNecessaire();
     }
 
-    // Le clocher est purifié : on prévient le gestionnaire qui donne le pouvoir
+    // Prévient le gestionnaire, qui donne le pouvoir
     private void purifier()
     {
         estPurifie = true;
@@ -135,7 +130,6 @@ public class Clocher : MonoBehaviour
         aideAffichee = false;
     }
 
-    // La barre n'est visible que pendant qu'on purifie
     private void mettreAJourBarre()
     {
         if (barreProgression == null || estPurifie) { return; }

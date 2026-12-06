@@ -2,32 +2,35 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-// Affichage en jeu : barre de vie, munitions et objectif de mission
+// Affichage en jeu : vie, argent, arme équipée avec munitions, objectif de mission
 public class AffichageJoueur : MonoBehaviour
 {
-    [Header("Barre de vie")]
+    [Header("Vie et argent")]
     [SerializeField] private Image imageBarreDeVie;
     [SerializeField] private TMP_Text texteVie;
-    [SerializeField] private Color couleurVieBasse = Color.red;
-    [SerializeField] private Color couleurViePleine = Color.green;
+    [SerializeField] private TMP_Text texteArgent;
+    [SerializeField] private Color couleurVieBasse = new Color(1f, 0.25f, 0.15f);
+    [SerializeField] private Color couleurViePleine = new Color(0.5f, 0.83f, 1f);
 
-    [Header("Munitions")]
+    [Header("Arme")]
+    [SerializeField] private TMP_Text texteNomArme;
     [SerializeField] private TMP_Text texteMunitions;
 
     [Header("Objectif")]
     [SerializeField] private TMP_Text texteObjectif;
+    [SerializeField] private GameObject panneauObjectif;
 
     [Header("Visibilité")]
-    // Cet objet est caché dans les menus et à l'écran de fin
     [SerializeField] private GameObject panneauAffichage;
+    [SerializeField] private GameObject objetViseur;
 
     private Sante santeJoueur;
-    private CombatJoueur combatJoueur;
     private float delaiAvantRecherche;
+    private int argentAffiche = -1;
+    private int vieAffichee = -1;
 
     private void Start()
     {
-        // La barre de vie doit être en mode « Filled » pour utiliser fillAmount
         if (imageBarreDeVie != null)
         {
             imageBarreDeVie.type = Image.Type.Filled;
@@ -36,26 +39,17 @@ public class AffichageJoueur : MonoBehaviour
         }
 
         trouverJoueur();
+        if (texteObjectif != null && string.IsNullOrEmpty(texteObjectif.text))
+        {
+            changerObjectif("");
+        }
     }
 
     private void Update()
     {
-        // On montre l'affichage seulement pendant la partie
-        if (panneauAffichage != null)
-        {
-            bool doitEtreVisible = true;
-            if (GestionnaireJeu.instance != null && GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu)
-            {
-                doitEtreVisible = false;
-            }
-            if (panneauAffichage.activeSelf != doitEtreVisible)
-            {
-                panneauAffichage.SetActive(doitEtreVisible);
-            }
-        }
+        mettreAJourVisibilite();
 
-        // Si le joueur n'est pas encore trouvé, on réessaie une fois par seconde
-        if (santeJoueur == null && combatJoueur == null)
+        if (santeJoueur == null)
         {
             delaiAvantRecherche -= Time.unscaledDeltaTime;
             if (delaiAvantRecherche <= 0f)
@@ -63,11 +57,11 @@ public class AffichageJoueur : MonoBehaviour
                 delaiAvantRecherche = 1f;
                 trouverJoueur();
             }
-            return;
         }
 
         mettreAJourBarreDeVie();
-        mettreAJourMunitions();
+        mettreAJourArgent();
+        mettreAJourArme();
     }
 
     // Change le texte de l'objectif (appelé par GestionnaireMissions)
@@ -77,6 +71,10 @@ public class AffichageJoueur : MonoBehaviour
         {
             texteObjectif.text = texte;
         }
+        if (panneauObjectif != null)
+        {
+            panneauObjectif.SetActive(!string.IsNullOrEmpty(texte));
+        }
     }
 
     private void trouverJoueur()
@@ -85,7 +83,24 @@ public class AffichageJoueur : MonoBehaviour
         if (joueur != null)
         {
             santeJoueur = joueur.GetComponent<Sante>();
-            combatJoueur = joueur.GetComponent<CombatJoueur>();
+        }
+    }
+
+    private void mettreAJourVisibilite()
+    {
+        bool enJeu = GestionnaireJeu.instance == null || GestionnaireJeu.instance.etatActuel == EtatJeu.Jeu;
+        if (panneauAffichage != null && panneauAffichage.activeSelf != enJeu)
+        {
+            panneauAffichage.SetActive(enJeu);
+        }
+
+        if (objetViseur != null)
+        {
+            bool interfaceOuverte = GestionnaireJeu.instance != null && GestionnaireJeu.instance.interfaceOuverte;
+            if (objetViseur.activeSelf == interfaceOuverte)
+            {
+                objetViseur.SetActive(!interfaceOuverte);
+            }
         }
     }
 
@@ -97,37 +112,58 @@ public class AffichageJoueur : MonoBehaviour
         }
 
         float pourcentage = santeJoueur.pourcentageDeVie();
-
         if (imageBarreDeVie != null)
         {
             imageBarreDeVie.fillAmount = pourcentage;
-            // La barre passe du rouge au vert selon la vie restante
             imageBarreDeVie.color = Color.Lerp(couleurVieBasse, couleurViePleine, pourcentage);
         }
 
-        if (texteVie != null)
+        int vieArrondie = Mathf.CeilToInt(santeJoueur.pointsDeVieActuels);
+        if (texteVie != null && vieArrondie != vieAffichee)
         {
-            texteVie.text = Mathf.CeilToInt(santeJoueur.pointsDeVieActuels).ToString();
+            vieAffichee = vieArrondie;
+            texteVie.text = vieArrondie.ToString();
         }
     }
 
-    private void mettreAJourMunitions()
+    private void mettreAJourArgent()
     {
-        if (texteMunitions == null || combatJoueur == null)
+        if (texteArgent == null || Portefeuille.instance == null)
         {
             return;
         }
 
-        // Le pistolet est en main si son modèle est visible
-        bool armeEnMain = combatJoueur.modelePistolet != null && combatJoueur.modelePistolet.activeSelf;
-
-        if (armeEnMain)
+        int argent = Portefeuille.instance.argent;
+        if (argent != argentAffiche)
         {
-            texteMunitions.text = "Munitions : " + combatJoueur.munitionsActuelles + " / " + combatJoueur.munitionsMaximum;
+            argentAffiche = argent;
+            texteArgent.text = "$ " + argent;
         }
-        else
+    }
+
+    private void mettreAJourArme()
+    {
+        SystemeArmes systemeArmes = SystemeArmes.instance;
+        if (systemeArmes == null)
         {
-            texteMunitions.text = "Mains nues";
+            return;
+        }
+
+        if (texteNomArme != null)
+        {
+            texteNomArme.text = systemeArmes.nomArme(systemeArmes.armeEquipee);
+        }
+
+        if (texteMunitions != null)
+        {
+            if (systemeArmes.munitionsMaximum() > 0)
+            {
+                texteMunitions.text = systemeArmes.munitionsActuelles() + " / " + systemeArmes.munitionsMaximum();
+            }
+            else
+            {
+                texteMunitions.text = "";
+            }
         }
     }
 }

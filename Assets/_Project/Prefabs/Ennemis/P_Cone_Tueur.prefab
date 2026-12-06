@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 490354331554414837}
   - component: {fileID: 3410069289722289742}
   - component: {fileID: 6327759279605772846}
+  - component: {fileID: 4266157938224668056}
   m_Layer: 0
   m_Name: P_Cone_Tueur
   m_TagString: Ennemi
@@ -94,6 +95,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Sante
   pointsDeVieMaximum: 100
+  dureeInvulnerabiliteJoueur: 0.3
   pointsDeVieActuels: 0
   estMort: 0
 --- !u!114 &6327759279605772846
@@ -111,12 +113,41 @@ MonoBehaviour:
   typeEnnemi: 0
   estActif: 1
   etatEnnemi: 0
+  recompense: 0
   pointsDePatrouille: []
   rayonErrance: 8
   tempsAttentePatrouille: 2
   prefabProjectile: {fileID: 0}
   pointDeTir: {fileID: 0}
   generateurRenforts: {fileID: 0}
+  distanceOrbiteMinimum: 4
+  distanceOrbiteMaximum: 7
+--- !u!114 &4266157938224668056
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5258306439006683470}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5227d2a1f45de434da0f182435d1983e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AnimationCone
+  visuel: {fileID: 0}
+  hauteurDuSaut: 0.14
+  angleDandinement: 9
+  inclinaisonAvant: 7
+  inclinaisonVirage: 12
+  vitesseDeReference: 3.5
+  angleElanArriere: 22
+  reculElan: 0.2
+  angleBondAvant: 30
+  distanceBond: 0.35
+  dureeDuBond: 0.3
+  dureeTremblement: 0.4
+  dureeChute: 0.7
+  hauteurCouche: 0.25
 --- !u!1001 &3056791308083399897
 PrefabInstance:
   m_ObjectHideFlags: 0
