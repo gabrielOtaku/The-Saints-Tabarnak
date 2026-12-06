@@ -128,7 +128,7 @@ public class Sante : MonoBehaviour
         }
 
         // On laisse 2 secondes pour voir l'animation avant l'écran de défaite
-        Invoke("declencherDefaite", 2f);
+        Invoke("declencherDefaite", 3.5f);
     }
 
     private void declencherDefaite()

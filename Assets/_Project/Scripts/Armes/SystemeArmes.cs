@@ -17,7 +17,7 @@ public class SystemeArmes : MonoBehaviour
     [SerializeField] private int prixBaton = 150;
 
     [Header("Pistolet")]
-    [SerializeField] private float degatsPistolet = 20f;
+    [SerializeField] private float degatsPistolet = 15f;
     [SerializeField] private float porteePistolet = 60f;
     [SerializeField] private int tailleChargeurPistolet = 12;
     [SerializeField] private int prixPistolet = 300;

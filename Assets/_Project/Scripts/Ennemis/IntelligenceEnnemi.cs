@@ -171,11 +171,11 @@ public class IntelligenceEnnemi : MonoBehaviour
             case TypeEnnemi.ConeTueur:
                 vieMaximumType = 30.0f;
                 vitesseBase = 2.8f;
-                degats = 5.0f;
+                degats = 4.0f;
                 porteeAttaque = 1.8f;
                 distanceDeDetection = 12.0f;
                 angleDeVue = 120.0f;
-                delaiEntreAttaques = 2.2f;
+                delaiEntreAttaques = 2.8f;
                 dureeEtourdissement = 0.4f;
                 recompense = 10;
                 break;
@@ -196,14 +196,14 @@ public class IntelligenceEnnemi : MonoBehaviour
                 vieMaximumType = 50.0f;
                 vitesseBase = 3.0f;
                 degats = 0.0f;
-                degatsTir = 7.0f;
+                degatsTir = 5.0f;
                 dispersionTir = 5.0f;
                 porteeAttaque = 2.0f;
                 porteeTir = 18.0f;
                 distanceDeDetection = 20.0f;
                 angleDeVue = 140.0f;
-                delaiEntreAttaques = 2.8f;
-                delaiEntreTirs = 2.8f;
+                delaiEntreAttaques = 3.6f;
+                delaiEntreTirs = 3.6f;
                 distanceIdeale = 10.0f;
                 dureeEtourdissement = 0.4f;
                 recompense = 25;
@@ -224,7 +224,7 @@ public class IntelligenceEnnemi : MonoBehaviour
                 break;
 
             case TypeEnnemi.GrandCone:
-                vieMaximumType = 800.0f;
+                vieMaximumType = 2400.0f;
                 porteeAttaque = 3.5f;
                 distanceDeDetection = 60.0f;
                 angleDeVue = 360.0f;
@@ -251,13 +251,13 @@ public class IntelligenceEnnemi : MonoBehaviour
         {
             case 1:
                 vitesseBase = 3.0f;
-                degats = 20.0f;
+                degats = 14.0f;
                 delaiEntreAttaques = 2.4f;
                 porteeTir = 0.0f;
                 break;
             case 2:
                 vitesseBase = 3.5f;
-                degats = 24.0f;
+                degats = 16.0f;
                 delaiEntreAttaques = 2.2f;
                 porteeTir = 22.0f;
                 degatsTir = 10.0f;
@@ -266,7 +266,7 @@ public class IntelligenceEnnemi : MonoBehaviour
                 break;
             case 3:
                 vitesseBase = 4.0f;
-                degats = 30.0f;
+                degats = 20.0f;
                 delaiEntreAttaques = 2.0f;
                 porteeTir = 22.0f;
                 degatsTir = 8.0f;
@@ -1115,6 +1115,7 @@ public class IntelligenceEnnemi : MonoBehaviour
         rendreLeJeton();
         if (agentNavigation.enabled && agentNavigation.isOnNavMesh) { agentNavigation.isStopped = true; }
         if (animateur != null) { animateur.SetFloat("Vitesse", 0.0f); }
+        if (typeEnnemi == TypeEnnemi.GrandCone) { direReplique("Hé hé hé… hé… hé… …prends un numéro."); }
     }
 
     private void OnDrawGizmosSelected()
