@@ -78,23 +78,23 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1243846016506860994}
+      addedObject: {fileID: 6788611584224395747}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 6373159290023528766}
+      addedObject: {fileID: 3517715076046077720}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1415754121460273260}
+      addedObject: {fileID: 3023372865958175326}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1351615831987830959}
+      addedObject: {fileID: 6480364989408624197}
   m_SourcePrefab: {fileID: 100100000, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
 --- !u!1 &404845496476061054 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
   m_PrefabInstance: {fileID: 675299169888530479}
   m_PrefabAsset: {fileID: 0}
---- !u!136 &1243846016506860994
+--- !u!136 &6788611584224395747
 CapsuleCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -117,7 +117,7 @@ CapsuleCollider:
   m_Height: 1.8
   m_Direction: 1
   m_Center: {x: 0, y: 0.9, z: 0}
---- !u!195 &6373159290023528766
+--- !u!195 &3517715076046077720
 NavMeshAgent:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -139,7 +139,7 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 4
---- !u!114 &1415754121460273260
+--- !u!114 &3023372865958175326
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -155,7 +155,7 @@ MonoBehaviour:
   dureeInvulnerabiliteJoueur: 0.3
   pointsDeVieActuels: 0
   estMort: 0
---- !u!114 &1351615831987830959
+--- !u!114 &6480364989408624197
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

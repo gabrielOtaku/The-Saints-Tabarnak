@@ -35,6 +35,7 @@ public class DeplacementJoueur : MonoBehaviour
     [SerializeField] [Range(6f, 25f)] private float hauteurSautChargeMaximale = 14f;
     [Tooltip("Multiplicateur de vitesse de course pendant la charge")]
     [SerializeField] [Range(0.2f, 1f)] private float facteurRalentiCharge = 0.6f;
+    [SerializeField] [Range(0f, 1f)] private float facteurRalentiAttaque = 0.12f;
 
     [Header("Murs")]
     [SerializeField] [Range(0.1f, 1f)] private float distanceTestMur = 0.4f;
@@ -53,6 +54,7 @@ public class DeplacementJoueur : MonoBehaviour
     [Header("Animation")]
     [SerializeField] [Range(1f, 4f)] private float multiplicateurAnimationMaximum = 2.5f;
 
+    private float tempsFinAttaque;
     public bool peutBouger = true;
     public bool superSautDebloque = false;
     public bool superVitesseDebloquee = false;
@@ -286,6 +288,21 @@ public class DeplacementJoueur : MonoBehaviour
         {
             vitesseSouhaitee = vitesseSouhaitee * facteurRalentiCharge;
         }
+        if (estEnTrainDAttaquer())
+        {
+            vitesseSouhaitee = vitesseSouhaitee * facteurRalentiAttaque;
+        }
+    }
+
+    // Pendant un coup, le joueur reste presque sur place et ne tourne pas : l'animation ne glisse plus
+    public void ralentirPourAttaquer(float duree)
+    {
+        tempsFinAttaque = Time.time + duree;
+    }
+
+    public bool estEnTrainDAttaquer()
+    {
+        return Time.time < tempsFinAttaque;
     }
 
     // Avant le super-saut : un appui = saut normal. Après : maintenir Espace au sol charge, relâcher saute.
@@ -426,7 +443,7 @@ public class DeplacementJoueur : MonoBehaviour
 
     private void tournerJoueur()
     {
-        if (directionSouhaitee.sqrMagnitude < 0.01f)
+        if (directionSouhaitee.sqrMagnitude < 0.01f || estEnTrainDAttaquer())
         {
             return;
         }

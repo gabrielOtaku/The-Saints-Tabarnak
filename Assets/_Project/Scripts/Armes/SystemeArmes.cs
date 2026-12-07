@@ -37,7 +37,7 @@ public class SystemeArmes : MonoBehaviour
     [Header("Fusil à pompe")]
     [SerializeField] private float degatsParPlomb = 10f;
     [SerializeField] private int nombreDePlombs = 6;
-    [SerializeField] private float angleDuCone = 8f;
+    [SerializeField] private float angleDuCone = 5f;
     [SerializeField] private float porteeFusil = 18f;
     [SerializeField] private int tailleChargeurFusil = 6;
     [SerializeField] private int prixFusil = 900;

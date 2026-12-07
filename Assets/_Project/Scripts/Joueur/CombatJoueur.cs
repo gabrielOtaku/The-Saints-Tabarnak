@@ -12,18 +12,19 @@ public class CombatJoueur : MonoBehaviour
     [Tooltip("Distance devant le joueur où les coups touchent")]
     [SerializeField] [Range(0.5f, 3f)] private float distanceCoup = 1.2f;
     [SerializeField] [Range(0.5f, 3f)] private float rayonCoup = 1.2f;
-    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDePoing = 0.4f;
-    [SerializeField] [Range(0.1f, 2f)] private float delaiApresCoupDePied = 0.7f;
+    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDePoing = 0.42f;
+    [SerializeField] [Range(0.1f, 2f)] private float delaiApresCoupDePied = 0.6f;
     [Tooltip("Temps avant que le coup touche, pour suivre l'animation")]
     [SerializeField] [Range(0f, 0.5f)] private float delaiAvantImpact = 0.2f;
+    [SerializeField] [Range(0f, 0.8f)] private float delaiAvantImpactPied = 0.32f;
 
     [Header("Armes de mêlée")]
-    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDeBatte = 0.4f;
-    [SerializeField] [Range(0f, 0.5f)] private float delaiAvantImpactBatte = 0.15f;
-    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDeBaton = 0.65f;
-    [SerializeField] [Range(0f, 0.5f)] private float delaiAvantImpactBaton = 0.25f;
-    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDePelle = 1.1f;
-    [SerializeField] [Range(0f, 0.8f)] private float delaiAvantImpactPelle = 0.45f;
+    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDeBatte = 0.55f;
+    [SerializeField] [Range(0f, 0.5f)] private float delaiAvantImpactBatte = 0.3f;
+    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDeBaton = 0.6f;
+    [SerializeField] [Range(0f, 0.5f)] private float delaiAvantImpactBaton = 0.32f;
+    [SerializeField] [Range(0.1f, 2f)] private float delaiEntreCoupsDePelle = 0.85f;
+    [SerializeField] [Range(0f, 0.8f)] private float delaiAvantImpactPelle = 0.38f;
     [Tooltip("Distance dont la pelle repousse l'ennemi touché")]
     [SerializeField] [Range(0f, 3f)] private float reculPelle = 1.2f;
 
@@ -59,12 +60,13 @@ public class CombatJoueur : MonoBehaviour
 
     [Header("Effets (optionnels)")]
     public ParticleSystem effetDeTir;
-    public AudioSource sonDuTir;
-    public AudioSource sonDeRecharge;
-    public AudioSource sonDuCoup;
 
     private Animator animateur;
     private Sante santeJoueur;
+    private DeplacementJoueur deplacementJoueur;
+    private Vector3 dernierPointVise;
+    private Vector3 derniereNormale;
+    private bool dernierRayonATouche;
     private SystemeArmes systemeArmes;
     private bool enRecharge = false;
     private TypeArme armeEnRecharge;
@@ -81,6 +83,7 @@ public class CombatJoueur : MonoBehaviour
     private void Start()
     {
         santeJoueur = GetComponent<Sante>();
+        deplacementJoueur = GetComponent<DeplacementJoueur>();
         dispersionActuelle = dispersionMinimale;
         rafraichirAnimateur();
     }
@@ -195,8 +198,7 @@ public class CombatJoueur : MonoBehaviour
         tempsProchainCoup = Time.time + delaiEntreCoupsDePoing;
 
         orienterVersLaCamera();
-        envoyerTrigger("Frappe");
-        jouerSon(sonDuCoup);
+        commencerAttaque("Frappe", delaiEntreCoupsDePoing, false);
         StartCoroutine(frapperApresDelai(delaiAvantImpact, distanceCoup, rayonCoup, degatsPoing, 0f));
     }
 
@@ -209,9 +211,8 @@ public class CombatJoueur : MonoBehaviour
         tempsProchainCoup = Time.time + delaiApresCoupDePied;
 
         orienterVersLaCamera();
-        envoyerTrigger("Pied");
-        jouerSon(sonDuCoup);
-        StartCoroutine(frapperApresDelai(delaiAvantImpact, distanceCoup, rayonCoup, degatsPied, 0f));
+        commencerAttaque("Pied", delaiApresCoupDePied, false);
+        StartCoroutine(frapperApresDelai(delaiAvantImpactPied, distanceCoup, rayonCoup, degatsPied, 0f));
     }
 
     // Une arme de mêlée touche large : la sphère couvre toute la portée de l'arme
@@ -242,8 +243,7 @@ public class CombatJoueur : MonoBehaviour
         float degats = systemeArmes.degatsArme(arme);
 
         orienterVersLaCamera();
-        envoyerTrigger("Frappe");
-        jouerSon(sonDuCoup);
+        commencerAttaque("Frappe", delaiEntreCoups, arme != TypeArme.BatteSaumon);
         StartCoroutine(frapperApresDelai(delaiImpact, portee * 0.4f, portee * 0.6f, degats, recul));
     }
 
@@ -279,6 +279,7 @@ public class CombatJoueur : MonoBehaviour
 
             ennemisDejaTouches.Add(santeTouchee);
             santeTouchee.recevoirDegats(degats);
+            signalerTouche(santeTouchee, collisionneur.ClosestPoint(centreFrappe));
 
             if (recul > 0f)
             {
@@ -352,6 +353,11 @@ public class CombatJoueur : MonoBehaviour
 
         if (systemeArmes.munitionsActuelles() <= 0)
         {
+            if (!systemeArmes.peutRecharger())
+            {
+                tempsProchainTir = Time.time + 0.35f;
+                if (SonsDeCombat.instance != null) { SonsDeCombat.instance.jouerChargeurVide(); }
+            }
             recharger();
             return;
         }
@@ -378,7 +384,10 @@ public class CombatJoueur : MonoBehaviour
         {
             effetDeTir.Play();
         }
-        jouerSon(sonDuTir);
+        if (SonsDeCombat.instance != null)
+        {
+            SonsDeCombat.instance.jouerTir(arme);
+        }
 
         if (arme == TypeArme.Pistolet)
         {
@@ -412,9 +421,11 @@ public class CombatJoueur : MonoBehaviour
         }
         Ray rayon = cameraPrincipale.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         Sante santeTouchee = trouverEnnemiTouche(rayon, systemeArmes.porteeArme(TypeArme.Pistolet));
+        montrerLaBalle(santeTouchee);
         if (santeTouchee != null)
         {
             santeTouchee.recevoirDegats(systemeArmes.degatsArme(TypeArme.Pistolet));
+            signalerTouche(santeTouchee, dernierPointVise);
         }
     }
 
@@ -429,9 +440,11 @@ public class CombatJoueur : MonoBehaviour
         Ray rayonCentral = cameraPrincipale.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         Ray rayonDisperse = rayonAvecDispersion(rayonCentral, cameraPrincipale, dispersionActuelle);
         Sante santeTouchee = trouverEnnemiTouche(rayonDisperse, systemeArmes.porteeArme(TypeArme.Mitraillette));
+        montrerLaBalle(santeTouchee);
         if (santeTouchee != null)
         {
             santeTouchee.recevoirDegats(systemeArmes.degatsArme(TypeArme.Mitraillette));
+            signalerTouche(santeTouchee, dernierPointVise);
         }
 
         dispersionActuelle = Mathf.Min(dispersionActuelle + dispersionParBalle, dispersionMaximale);
@@ -474,6 +487,7 @@ public class CombatJoueur : MonoBehaviour
             Ray rayonPlomb = rayonAvecDispersion(rayonCentral, cameraPrincipale, systemeArmes.angleDuConeDuFusil());
 
             Sante santeTouchee = trouverEnnemiTouche(rayonPlomb, portee);
+            montrerLaBalle(santeTouchee);
             if (santeTouchee == null)
             {
                 continue;
@@ -494,6 +508,7 @@ public class CombatJoueur : MonoBehaviour
         for (int index = 0; index < ennemisTouches.Count; index++)
         {
             ennemisTouches[index].recevoirDegats(degatsTotaux[index]);
+            signalerTouche(ennemisTouches[index], ennemisTouches[index].transform.position + Vector3.up);
         }
     }
 
@@ -611,6 +626,7 @@ public class CombatJoueur : MonoBehaviour
         {
             jetDeSlush.Play();
             jetDeSlushActif = true;
+            if (SonsDeCombat.instance != null) { SonsDeCombat.instance.demarrerJetDeSlush(); }
         }
     }
 
@@ -620,6 +636,7 @@ public class CombatJoueur : MonoBehaviour
         {
             jetDeSlush.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
+        if (jetDeSlushActif && SonsDeCombat.instance != null) { SonsDeCombat.instance.arreterJetDeSlush(); }
         jetDeSlushActif = false;
     }
 
@@ -659,6 +676,7 @@ public class CombatJoueur : MonoBehaviour
             }
 
             santeTouchee.recevoirDegats(degats);
+            signalerTouche(santeTouchee, poitrineEnnemi);
             RalentissementSlush.appliquer(santeTouchee.gameObject, facteurRalentissementSlush, dureeRalentissementSlush);
         }
     }
@@ -681,7 +699,6 @@ public class CombatJoueur : MonoBehaviour
     private Sante trouverEnnemiTouche(Ray rayon, float portee)
     {
         float longueurRayon = portee + Vector3.Distance(rayon.origin, transform.position);
-        Debug.DrawRay(rayon.origin, rayon.direction * longueurRayon, Color.red, 1f);
 
         RaycastHit[] touches = Physics.RaycastAll(rayon, longueurRayon, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
@@ -703,10 +720,15 @@ public class CombatJoueur : MonoBehaviour
             }
         }
 
+        dernierRayonATouche = aTouche;
         if (!aTouche)
         {
+            dernierPointVise = rayon.origin + rayon.direction * longueurRayon;
+            derniereNormale = Vector3.zero;
             return null;
         }
+        dernierPointVise = plusProcheTouche.point;
+        derniereNormale = plusProcheTouche.normal;
 
         Sante santeTouchee = plusProcheTouche.collider.GetComponentInParent<Sante>();
         if (santeTouchee != null && santeTouchee.gameObject.CompareTag("Ennemi") && !santeTouchee.estMort)
@@ -729,7 +751,10 @@ public class CombatJoueur : MonoBehaviour
     {
         enRecharge = true;
         armeEnRecharge = systemeArmes.armeEquipee;
-        jouerSon(sonDeRecharge);
+        if (SonsDeCombat.instance != null)
+        {
+            SonsDeCombat.instance.jouerRecharge();
+        }
 
         float duree = dureeRechargePistolet;
         if (armeEnRecharge == TypeArme.FusilAPompe)
@@ -771,12 +796,95 @@ public class CombatJoueur : MonoBehaviour
         }
     }
 
-    private void jouerSon(AudioSource source)
+    // Un coup bloque la course le temps de l'animation et oublie les clics en trop (sinon le coup rejoue plus tard)
+    private void commencerAttaque(string nomTrigger, float duree, bool armeLourde)
     {
-        if (source != null)
+        if (animateur != null)
         {
-            source.Play();
+            animateur.ResetTrigger("Frappe");
+            animateur.ResetTrigger("Pied");
+            animateur.SetTrigger(nomTrigger);
+            StopCoroutine("oublierLeCoup");
+            StartCoroutine("oublierLeCoup", nomTrigger);
         }
+        if (deplacementJoueur != null)
+        {
+            deplacementJoueur.ralentirPourAttaquer(duree * 1.35f);
+        }
+        if (SonsDeCombat.instance != null)
+        {
+            SonsDeCombat.instance.jouerCoupDansLeVide(armeLourde);
+        }
+    }
+
+    private IEnumerator oublierLeCoup(string nomTrigger)
+    {
+        yield return new WaitForSeconds(0.15f);
+        if (animateur != null)
+        {
+            animateur.ResetTrigger(nomTrigger);
+        }
+    }
+
+    private void montrerLaBalle(Sante santeTouchee)
+    {
+        if (EffetsDeCombat.instance != null)
+        {
+            EffetsDeCombat.instance.tirerTraceur(pointDeDepartDesBalles(), dernierPointVise, dernierRayonATouche, derniereNormale, santeTouchee != null);
+        }
+    }
+
+    private void signalerTouche(Sante santeTouchee, Vector3 point)
+    {
+        if (EffetsDeCombat.instance != null)
+        {
+            EffetsDeCombat.instance.signalerTouche(santeTouchee, point);
+        }
+    }
+
+    private Vector3 pointDeDepartDesBalles()
+    {
+        if (animateur != null && animateur.isHuman)
+        {
+            Transform mainDroite = animateur.GetBoneTransform(HumanBodyBones.RightHand);
+            if (mainDroite != null)
+            {
+                return mainDroite.position + transform.forward * 0.35f;
+            }
+        }
+        return transform.position + Vector3.up * 1.4f + transform.forward * 0.6f;
+    }
+
+    public bool armeAFeuEquipee()
+    {
+        if (systemeArmes == null)
+        {
+            return false;
+        }
+        TypeArme arme = systemeArmes.armeEquipee;
+        return arme == TypeArme.Pistolet || arme == TypeArme.FusilAPompe || arme == TypeArme.Mitraillette || arme == TypeArme.LanceCones || arme == TypeArme.CanonASlush;
+    }
+
+    public float ouvertureReticuleEnDegres()
+    {
+        if (systemeArmes == null)
+        {
+            return 0f;
+        }
+        TypeArme arme = systemeArmes.armeEquipee;
+        if (arme == TypeArme.Mitraillette)
+        {
+            return dispersionActuelle;
+        }
+        if (arme == TypeArme.FusilAPompe)
+        {
+            return systemeArmes.angleDuConeDuFusil();
+        }
+        if (arme == TypeArme.CanonASlush)
+        {
+            return systemeArmes.angleDuJetDeSlush() * 0.5f;
+        }
+        return 0f;
     }
 
     // Le joueur se tourne dans la direction de la caméra pour frapper ou tirer là où on vise

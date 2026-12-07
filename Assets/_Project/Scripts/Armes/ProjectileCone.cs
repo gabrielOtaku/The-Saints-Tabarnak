@@ -60,9 +60,17 @@ public class ProjectileCone : MonoBehaviour
             }
             ennemisTouches.Add(santeTouchee);
             santeTouchee.recevoirDegats(degats);
+            if (EffetsDeCombat.instance != null)
+            {
+                EffetsDeCombat.instance.signalerTouche(santeTouchee, santeTouchee.transform.position + Vector3.up);
+            }
         }
 
         EffetsArmes.jouerExplosionOrange(transform.position, rayonExplosion);
+        if (SonsDeCombat.instance != null)
+        {
+            SonsDeCombat.instance.jouerExplosion(transform.position);
+        }
         Destroy(gameObject);
     }
 

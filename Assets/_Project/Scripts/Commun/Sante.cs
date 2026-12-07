@@ -58,6 +58,10 @@ public class Sante : MonoBehaviour
         if (estJoueur)
         {
             tempsFinInvulnerabilite = Time.time + dureeInvulnerabiliteJoueur;
+            if (SonsDeCombat.instance != null)
+            {
+                SonsDeCombat.instance.jouerJoueurTouche();
+            }
         }
 
         if (pointsDeVieActuels > 0f)

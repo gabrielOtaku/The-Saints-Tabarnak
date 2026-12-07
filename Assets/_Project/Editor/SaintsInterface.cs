@@ -35,6 +35,7 @@ public static class SaintsInterface
         ConstructeurArmes.construire(canvas.transform);
         ConstructeurCarte.construire(canvas.transform);
         ConstructeurAnnonce.construire(canvas.transform);
+        ConstructeurReticule.construire(canvas.transform);
         ordonnerLesCalques(canvas.transform);
 
         assignerGestionnaireJeu(canvas);

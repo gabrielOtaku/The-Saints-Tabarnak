@@ -75,6 +75,15 @@ public static class SaintsGameplay
         objetSerialise.ApplyModifiedPropertiesWithoutUndo();
     }
 
+    static void definirReel(UnityEngine.Object cible, string nomChamp, float valeur)
+    {
+        SerializedObject objetSerialise = new SerializedObject(cible);
+        SerializedProperty propriete = objetSerialise.FindProperty(nomChamp);
+        if (propriete == null) { return; }
+        propriete.floatValue = valeur;
+        objetSerialise.ApplyModifiedPropertiesWithoutUndo();
+    }
+
     static void definirBooleen(UnityEngine.Object cible, string nomChamp, bool valeur)
     {
         SerializedObject objetSerialise = new SerializedObject(cible);
@@ -351,10 +360,17 @@ public static class SaintsGameplay
         santeSerialisee.ApplyModifiedPropertiesWithoutUndo();
         recuperer<DeplacementJoueur>(joueur);
         CombatJoueur combat = recuperer<CombatJoueur>(joueur);
+        string[] nomsDelais = { "delaiEntreCoupsDePoing", "delaiApresCoupDePied", "delaiAvantImpact", "delaiAvantImpactPied", "delaiEntreCoupsDeBatte",
+                                "delaiAvantImpactBatte", "delaiEntreCoupsDeBaton", "delaiAvantImpactBaton", "delaiEntreCoupsDePelle", "delaiAvantImpactPelle" };
+        float[] valeursDelais = { 0.42f, 0.6f, 0.2f, 0.32f, 0.55f, 0.3f, 0.6f, 0.32f, 0.85f, 0.38f };
+        for (int index = 0; index < nomsDelais.Length; index++)
+        {
+            definirReel(combat, nomsDelais[index], valeursDelais[index]);
+        }
+        definirReel(recuperer<SystemeArmes>(joueur), "angleDuCone", 5f);
 
         Animator animateur = joueur.GetComponentInChildren<Animator>();
         if (animateur != null) { animateur.applyRootMotion = false; }
-        if (combat.sonDuTir == null) { combat.sonDuTir = recuperer<AudioSource>(joueur); combat.sonDuTir.playOnAwake = false; combat.sonDuTir.spatialBlend = 0.5f; }
         EditorUtility.SetDirty(joueur);
         journal.AppendLine("Joueur : JoueurPrincipal prêt (Rigidbody, capsule, Sante, DeplacementJoueur, CombatJoueur, pistolet en main)");
         return joueur;
@@ -392,8 +408,46 @@ public static class SaintsGameplay
             if (groupes.Length > 0) { definirChamp(musique, "groupeMusique", groupes[0]); }
         }
         brancherMusiques(musique);
-        journal.AppendLine("Systèmes : GestionnaireJeu, GestionnaireGlitch, GestionnaireMissions, GestionnaireMusique");
+        preparerEffetsDeCombat(systemes, melangeur);
+        journal.AppendLine("Systèmes : GestionnaireJeu, GestionnaireGlitch, GestionnaireMissions, GestionnaireMusique, EffetsDeCombat");
         return systemes;
+    }
+
+    // Bruitages (Audio/Effets) et matériaux lumineux des traçantes et des impacts
+    static void preparerEffetsDeCombat(GameObject systemes, AudioMixer melangeur)
+    {
+        GameObject objet = enfant(systemes, "EffetsDeCombat");
+        EffetsDeCombat effets = recuperer<EffetsDeCombat>(objet);
+        effets.materielTraceur = materiauUni("M_Traceur", new Color(1f, 0.85f, 0.45f), true);
+        effets.materielEtincelle = materiauUni("M_Etincelle", new Color(1f, 0.65f, 0.25f), true);
+        effets.materielToucheEnnemi = materiauUni("M_ToucheEnnemi", new Color(1f, 0.2f, 0.85f), true);
+
+        SonsDeCombat sons = recuperer<SonsDeCombat>(objet);
+        if (melangeur != null)
+        {
+            AudioMixerGroup[] groupes = melangeur.FindMatchingGroups("Effets");
+            if (groupes.Length > 0) { sons.groupeEffets = groupes[0]; }
+        }
+        string dossier = "Assets/_Project/Audio/Effets/";
+        sons.tirPistolet = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Tir_Pistolet.wav");
+        sons.tirMitraillette = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Tir_Mitraillette.wav");
+        sons.tirFusil = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Tir_Fusil.wav");
+        sons.tirCone = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Tir_Cone.wav");
+        sons.jetSlush = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Jet_Slush.wav");
+        sons.recharge = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Recharge.wav");
+        sons.chargeurVide = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Chargeur_Vide.wav");
+        sons.coupVide = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Coup_Vide.wav");
+        sons.coupVideLourd = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Coup_Vide_Lourd.wav");
+        sons.coupTouche = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Coup_Touche.wav");
+        sons.toucheCone = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Touche_Cone.wav");
+        sons.toucheEnnemi = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Touche_Ennemi.wav");
+        sons.elimination = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Elimination.wav");
+        sons.joueurTouche = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Joueur_Touche.wav");
+        sons.impactMur = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Impact_Mur.wav");
+        sons.explosion = AssetDatabase.LoadAssetAtPath<AudioClip>(dossier + "Explosion.wav");
+        EditorUtility.SetDirty(effets);
+        EditorUtility.SetDirty(sons);
+        journal.AppendLine("Effets de combat : bruitages " + (sons.tirPistolet != null ? "branchés" : "MANQUANTS (Audio/Effets)"));
     }
 
     [MenuItem("Saints/7 - Brancher les musiques")]

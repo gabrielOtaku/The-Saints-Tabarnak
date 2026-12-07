@@ -176,9 +176,6 @@ public static class SaintsMonde
         AudioSource source = recuperer<AudioSource>(joueur);
         source.playOnAwake = false;
         source.spatialBlend = 0.6f;
-        combat.sonDuTir = source;
-        combat.sonDeRecharge = source;
-        combat.sonDuCoup = source;
 
         placerLesArmesDansLaMain(homme, armes);
 
@@ -398,7 +395,9 @@ public static class SaintsMonde
     // L'ancien départ était dans un immeuble creux : le joueur et la mission 1 commencent dans la rue, face au magasin
     static void deplacerDepartDevantLeMagasin(GameObject joueur, Transform magasin, float facade)
     {
+        joueur.SetActive(false);
         Vector3 departDansLaRue = surLeSol(magasin.TransformPoint(new Vector3(2f, 0f, facade + 9f)));
+        joueur.SetActive(true);
         joueur.transform.SetPositionAndRotation(departDansLaRue + Vector3.up * 0.05f, Quaternion.LookRotation(-magasin.forward));
         GameObject marqueur = GameObject.Find("MissionMarker_M1_Tutoriel.001");
         if (marqueur == null) { marqueur = GameObject.Find("MissionMarker_M1_Tutoriel"); }

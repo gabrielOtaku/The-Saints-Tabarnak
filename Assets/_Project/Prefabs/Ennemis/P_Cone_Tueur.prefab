@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 490354331554414837}
   - component: {fileID: 3410069289722289742}
   - component: {fileID: 6327759279605772846}
-  - component: {fileID: 1011358864093925169}
+  - component: {fileID: 7148612487532338645}
   m_Layer: 0
   m_Name: P_Cone_Tueur
   m_TagString: Ennemi
@@ -123,7 +123,7 @@ MonoBehaviour:
   generateurRenforts: {fileID: 0}
   distanceOrbiteMinimum: 4
   distanceOrbiteMaximum: 7
---- !u!114 &1011358864093925169
+--- !u!114 &7148612487532338645
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

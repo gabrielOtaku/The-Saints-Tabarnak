@@ -243,13 +243,14 @@ public static class SaintsAnimateurs
 
     private static AnimatorState creerAction(AnimatorStateMachine machine, Locomotions locomotions, string nomEtat, AnimationClip clip,
                                              string nomTrigger, Vector3 position, ConditionArme conditionArme, bool retourLocomotion,
-                                             float tempsSortie = 0.85f)
+                                             float tempsSortie = 0.85f, float vitesseEtat = 1f)
     {
         if (clip == null)
         {
             return null;
         }
         AnimatorState etat = creerEtat(machine, nomEtat, clip, position);
+        etat.speed = vitesseEtat;
         AnimatorStateTransition entree = machine.AddAnyStateTransition(etat);
         entree.AddCondition(AnimatorConditionMode.If, 0, nomTrigger);
         entree.AddCondition(AnimatorConditionMode.IfNot, 0, "Mort");
@@ -413,9 +414,9 @@ public static class SaintsAnimateurs
         {
             conditionPoing = new ConditionArme(AnimatorConditionMode.NotEqual, 1);
         }
-        creerAction(machine, locomotions, "Coup_De_Poing", chargerClip("CoupDePoing"), "Frappe", new Vector3(500f, 60f, 0f), conditionPoing, true);
-        creerAction(machine, locomotions, "Baton_Frappe", clipBaton, "Frappe", new Vector3(500f, 120f, 0f), new ConditionArme(AnimatorConditionMode.Equals, 1), true);
-        creerAction(machine, locomotions, "Coup_De_Pied", chargerClip("CoupDePied"), "Pied", new Vector3(500f, 180f, 0f), null, true);
+        creerAction(machine, locomotions, "Coup_De_Poing", chargerClip("CoupDePoing"), "Frappe", new Vector3(500f, 60f, 0f), conditionPoing, true, 0.75f, 1.7f);
+        creerAction(machine, locomotions, "Baton_Frappe", clipBaton, "Frappe", new Vector3(500f, 120f, 0f), new ConditionArme(AnimatorConditionMode.Equals, 1), true, 0.8f, 1.9f);
+        creerAction(machine, locomotions, "Coup_De_Pied", chargerClip("CoupDePied"), "Pied", new Vector3(500f, 180f, 0f), null, true, 0.7f, 1.8f);
 
         AnimationClip clipTirFusil = chargerClip("Fusil_Tir");
         ConditionArme conditionTirPistolet = null;

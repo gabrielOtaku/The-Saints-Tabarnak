@@ -35,8 +35,8 @@ ModelImporter:
       name: Baton_Frappe
       takeName: mixamo.com
       internalID: -203655887218126122
-      firstFrame: 0
-      lastFrame: 87
+      firstFrame: 21
+      lastFrame: 63
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
