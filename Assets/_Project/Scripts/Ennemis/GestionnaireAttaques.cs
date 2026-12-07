@@ -3,15 +3,13 @@ using System.Collections.Generic;
 
 public static class GestionnaireAttaques
 {
-    // Multiplie les dégâts et la cadence des ennemis (réglé par GestionnaireMissions entre 0.8 et 1.2)
     public static float multiplicateurDifficulte = 1f;
 
     public static int nombreMaximumAttaquants = 2;
 
     private static List<GameObject> detenteursDeJeton = new List<GameObject>();
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void reinitialiser()
+    public static void reinitialiser()
     {
         multiplicateurDifficulte = 1f;
         detenteursDeJeton.Clear();

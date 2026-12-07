@@ -5,7 +5,6 @@ using UnityEngine.UI;
 public class Clocher : MonoBehaviour
 {
     [Header("Pouvoir donné")]
-    // "SuperSaut", "SuperVitesse" ou "Vie"
     public string pouvoirDonne = "SuperSaut";
 
     [Header("Purification")]

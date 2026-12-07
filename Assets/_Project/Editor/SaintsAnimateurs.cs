@@ -1,6 +1,3 @@
-// Menu Saints/2 : Animator Controllers et prefabs des personnages (animation seulement, aucun code de gameplay).
-// Paramètres : Vitesse, VitesseVerticale, MultiplicateurAnimation (float) ; AuSol, Mort, Arme, Conduite, Parler (bool) ;
-// TypeMort, TypeArme (int) ; Saut, Frappe, Pied, Touche, Tir, Lancer, Victoire, Defaite (triggers).
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -146,7 +143,7 @@ public static class SaintsAnimateurs
         {
             arbre.AddChild(course, SeuilCourse);
         }
-        etat.iKOnFeet = true;
+        etat.iKOnFeet = false;
         etat.speedParameterActive = true;
         etat.speedParameter = ParametreMultiplicateurAnimation;
         return etat;
@@ -240,10 +237,10 @@ public static class SaintsAnimateurs
     {
         AnimatorState etat = machine.AddState(nomEtat, position);
         etat.motion = clip;
+        etat.iKOnFeet = false;
         return etat;
     }
 
-    // Action déclenchée par un trigger depuis n'importe quel état, puis retour à la locomotion
     private static AnimatorState creerAction(AnimatorStateMachine machine, Locomotions locomotions, string nomEtat, AnimationClip clip,
                                              string nomTrigger, Vector3 position, ConditionArme conditionArme, bool retourLocomotion,
                                              float tempsSortie = 0.85f)
@@ -271,7 +268,6 @@ public static class SaintsAnimateurs
         return etat;
     }
 
-    // Sous-machine de saut : impulsion, chute en boucle, atterrissage. Repli sur le clip Saut si les nouveaux clips manquent.
     private static void creerSousMachineSaut(AnimatorStateMachine machine, Locomotions locomotions,
                                              AnimationClip clipImpulsion, AnimationClip clipChute, AnimationClip clipAtterrissage, AnimationClip clipSautSimple)
     {
@@ -290,7 +286,6 @@ public static class SaintsAnimateurs
             AnimatorState etatChute = creerEtat(sousMachine, "Chute", clipChute, new Vector3(250f, 80f, 0f));
             sousMachine.defaultState = etatChute;
 
-            // Si on part vers le haut on joue l'impulsion, sinon (on tombe d'un rebord) on va direct à la chute
             AnimatorTransition entreeImpulsion = sousMachine.AddEntryTransition(etatImpulsion);
             entreeImpulsion.AddCondition(AnimatorConditionMode.Greater, 0.5f, "VitesseVerticale");
 
@@ -317,7 +312,6 @@ public static class SaintsAnimateurs
                 chuteVersAtterrissage.duration = 0.08f;
                 chuteVersAtterrissage.AddCondition(AnimatorConditionMode.If, 0, "AuSol");
 
-                // Si on resaute pendant l'atterrissage
                 AnimatorStateTransition atterrissageVersChute = etatAtterrissage.AddTransition(etatChute);
                 atterrissageVersChute.hasExitTime = false;
                 atterrissageVersChute.duration = 0.1f;
@@ -352,7 +346,6 @@ public static class SaintsAnimateurs
             sortieSaut.AddCondition(AnimatorConditionMode.If, 0, "AuSol");
         }
 
-        // On entre dans le saut dès qu'on quitte le sol, depuis n'importe quelle locomotion
         AnimatorState[] etatsLocomotion = listerLocomotions(locomotions);
         for (int index = 0; index < etatsLocomotion.Length; index++)
         {
@@ -366,7 +359,6 @@ public static class SaintsAnimateurs
             versSaut.AddCondition(AnimatorConditionMode.IfNot, 0, "AuSol");
         }
 
-        // À la sortie, retour vers la locomotion qui correspond à l'arme
         for (int index = 0; index < etatsLocomotion.Length; index++)
         {
             if (etatsLocomotion[index] == null)
@@ -545,7 +537,6 @@ public static class SaintsAnimateurs
         AnimatorController controleurEnnemi = creerControleur("AC_Ennemi", TypePersonnage.Ennemi, "Idle_Respiration_AvecSkin", "Marche", "Course");
         AnimatorController controleurPersonnageNonJoueur = creerControleur("AC_PNJ", TypePersonnage.PersonnageNonJoueur, "Idle_Respiration_AvecSkin", "Marche", "Course");
 
-        // Le col bleu marche lourdement si le clip existe, sinon il partage AC_Ennemi
         AnimatorController controleurColBleu = controleurEnnemi;
         if (chargerClip("Marche_Lourde", false) != null)
         {

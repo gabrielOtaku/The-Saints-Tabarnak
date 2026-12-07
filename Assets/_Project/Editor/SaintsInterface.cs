@@ -1,5 +1,3 @@
-// Outil d'éditeur : construit toute l'interface du jeu sur le Canvas « Interface ».
-// Menu : Saints/8 - Construire l'interface. Il peut être relancé sans danger (il supprime puis recrée tout).
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -36,6 +34,7 @@ public static class SaintsInterface
         construireMenus(canvas);
         ConstructeurArmes.construire(canvas.transform);
         ConstructeurCarte.construire(canvas.transform);
+        ConstructeurAnnonce.construire(canvas.transform);
         ordonnerLesCalques(canvas.transform);
 
         assignerGestionnaireJeu(canvas);

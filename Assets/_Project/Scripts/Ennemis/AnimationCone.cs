@@ -103,7 +103,6 @@ public class AnimationCone : MonoBehaviour
         mettreAJourVitesse(duree);
         float intensite = Mathf.Clamp01(vitesseLissee / Mathf.Max(0.1f, vitesseDeReference));
 
-        // Sautillement et dandinement : un pas = un petit bond
         if (duree > 0.0f)
         {
             float frequence = Mathf.Lerp(1.6f, 3.4f, intensite);
@@ -114,7 +113,6 @@ public class AnimationCone : MonoBehaviour
         rotationRoulisTotale += Mathf.Sin(phaseDePas * 0.5f) * angleDandinement * intensite;
         inclinaisonAvantTotale += inclinaisonAvant * intensite;
 
-        // Respiration quand il est presque immobile
         decalage.y += Mathf.Sin(Time.time * 2.0f + phaseDePas) * 0.01f * (1.0f - intensite);
 
         rotationRoulisTotale += calculerInclinaisonDeVirage(duree);
@@ -122,7 +120,6 @@ public class AnimationCone : MonoBehaviour
         inclinaisonAvantTotale += inclinaisonAttaque;
         decalage.z += decalageAttaque;
 
-        // Tremblement quand il est touché
         if (tempsTremblement > 0.0f)
         {
             tempsTremblement -= duree;
@@ -204,7 +201,6 @@ public class AnimationCone : MonoBehaviour
     {
         if (sante == null) { return false; }
 
-        // La vie est fixée par IntelligenceEnnemi au Start : on mémorise la première valeur lue
         if (dernierePointsDeVie < 0.0f)
         {
             dernierePointsDeVie = sante.pointsDeVieActuels;

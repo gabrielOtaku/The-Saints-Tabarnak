@@ -1,6 +1,5 @@
-// Menu Saints/9 : joueur à deux modèles, limites invisibles, collisions, magasin de Ti-Guy, PNJ et bugs cachés.
-// Relançable sans danger : chaque étape réutilise ce qui existe déjà.
 using System.Collections.Generic;
+using Unity.AI.Navigation;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -18,6 +17,7 @@ public static class SaintsMonde
     {
         journal.Clear();
         brancherLesControleurs();
+        retirerLesBlocsSansTexture();
         GameObject joueur = preparerJoueurDeuxModeles();
         rendreLesLimitesInvisibles();
         completerLesCollisions();
@@ -57,6 +57,26 @@ public static class SaintsMonde
         return position;
     }
 
+
+
+    [MenuItem("Saints/9b - Retirer les blocs gris")]
+    public static void retirerLesBlocsSansTexture()
+    {
+        GameObject carte = GameObject.Find("Map_Plateau_QuartierLatin");
+        if (carte == null) { return; }
+        int nombre = 0;
+        foreach (MeshRenderer rendu in carte.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (rendu.sharedMaterial == null || !rendu.sharedMaterial.name.StartsWith("DefaultHDMaterial")) { continue; }
+            if (rendu.name.StartsWith("COL_") || rendu.name.StartsWith("Balise")) { continue; }
+            rendu.enabled = false;
+            foreach (Collider collision in rendu.GetComponents<Collider>()) { collision.enabled = false; }
+            GameObjectUtility.SetStaticEditorFlags(rendu.gameObject, 0);
+            nombre++;
+        }
+        EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+        journal.AppendLine("Blocs gris retirés : " + nombre);
+    }
 
     // Saints/2 recrée les controllers : on s'assure que chaque prefab et chaque instance de la scène pointe sur le bon
     static void brancherLesControleurs()
@@ -187,25 +207,10 @@ public static class SaintsMonde
         {
             Object.DestroyImmediate(ancienPistolet.gameObject);
         }
-        string[] fichiers = { null, "Baton_Hockey.fbx", "Pistolet.fbx", "Fusil_A_Pompe.fbx" };
-        string[] noms = { null, "Arme_BatonHockey", "Arme_Pistolet", "Arme_FusilAPompe" };
-        Vector3[] positions = { Vector3.zero, new Vector3(0f, 0.06f, 0.02f), new Vector3(0f, 0.08f, 0.03f), new Vector3(0f, 0.08f, 0.03f) };
-        Vector3[] rotations = { Vector3.zero, new Vector3(0f, 0f, 90f), new Vector3(-90f, 0f, 90f), new Vector3(-90f, 0f, 90f) };
-        GameObject[] modeles = new GameObject[4];
-        for (int index = 1; index < 4; index++)
-        {
-            Transform existant = main.Find(noms[index]);
-            GameObject arme = existant != null ? existant.gameObject : instancier(dossierArmes + fichiers[index], main, noms[index]);
-            if (arme == null) { continue; }
-            arme.transform.localPosition = positions[index];
-            arme.transform.localEulerAngles = rotations[index];
-            foreach (Collider collision in arme.GetComponentsInChildren<Collider>()) { Object.DestroyImmediate(collision); }
-            arme.SetActive(false);
-            modeles[index] = arme;
-        }
-        armes.modelesArmes = modeles;
-        EditorUtility.SetDirty(armes);
-        journal.AppendLine("Armes en main : bâton " + (modeles[1] != null) + ", pistolet " + (modeles[2] != null) + ", fusil " + (modeles[3] != null));
+        ConstructeurArmes.preparerModelesArmes(main, armes);
+        int nombrePlaces = 0;
+        foreach (GameObject modeleArme in armes.modelesArmes) { if (modeleArme != null) { nombrePlaces++; } }
+        journal.AppendLine("Armes en main : " + nombrePlaces + " modèles sur 8");
     }
 
     // ---------- Limites de la carte : murs invisibles mais solides ----------
@@ -261,10 +266,21 @@ public static class SaintsMonde
         }
         Quaternion faceAuJoueur = Quaternion.LookRotation(normale);
         if (ancienTiGuy != null) { ancienTiGuy.SetActive(true); }
+        bool dejaPlace = magasin != null && magasin.transform.Find("Devanture") != null;
         if (magasin == null) { magasin = new GameObject("MagasinArmes"); }
         magasin.SetActive(true);
-        magasin.transform.SetPositionAndRotation(surLeSol(pointMur + normale * 3.5f), faceAuJoueur);
+        if (dejaPlace)
+        {
+            faceAuJoueur = magasin.transform.rotation;
+            normale = magasin.transform.forward;
+        }
+        else
+        {
+            magasin.transform.SetPositionAndRotation(surLeSol(pointMur + normale * 0.4f), faceAuJoueur);
+        }
 
+        float facade = placerDevanture(magasin.transform);
+        float hauteurPlancher = 0.5f;
         Transform comptoir = magasin.transform.Find("Comptoir");
         if (comptoir == null)
         {
@@ -275,43 +291,200 @@ public static class SaintsMonde
                 modeleComptoir.name = "Comptoir";
                 modeleComptoir.transform.SetParent(magasin.transform, false);
                 modeleComptoir.transform.localScale = new Vector3(3f, 1.1f, 0.8f);
-                modeleComptoir.transform.localPosition = new Vector3(0f, 0.55f, -1.5f);
             }
             else
             {
-                modeleComptoir.transform.localPosition = new Vector3(0f, 0f, -1.5f);
-                modeleComptoir.transform.localRotation = Quaternion.identity;
                 foreach (MeshFilter filtre in modeleComptoir.GetComponentsInChildren<MeshFilter>()) { recuperer<MeshCollider>(filtre.gameObject); }
             }
+            comptoir = modeleComptoir.transform;
         }
-        if (magasin.transform.Find("Enseigne") == null)
+        comptoir.localPosition = new Vector3(0f, hauteurPlancher, facade - 2.9f);
+        comptoir.localRotation = Quaternion.identity;
+
+        Transform enseigne = magasin.transform.Find("Enseigne");
+        if (enseigne == null)
         {
-            GameObject enseigne = instancier(dossierDecor + "Enseigne_SousSol_TiGuy.fbx", magasin.transform, "Enseigne");
-            if (enseigne != null) { enseigne.transform.localPosition = new Vector3(0f, 3.2f, -3.2f); enseigne.transform.localRotation = Quaternion.identity; }
+            GameObject modeleEnseigne = instancier(dossierDecor + "Enseigne_SousSol_TiGuy.fbx", magasin.transform, "Enseigne");
+            if (modeleEnseigne != null) { enseigne = modeleEnseigne.transform; }
         }
-        if (magasin.transform.Find("Lumiere") == null)
+        if (enseigne != null) { enseigne.localPosition = new Vector3(0f, 3.9f, facade + 0.15f); enseigne.localRotation = Quaternion.identity; }
+
+        Light lumiere = null;
+        Transform objetLumiere = magasin.transform.Find("Lumiere");
+        if (objetLumiere != null) { lumiere = objetLumiere.GetComponent<Light>(); }
+        if (lumiere == null)
         {
-            Light lumiere = new GameObject("Lumiere").AddComponent<Light>();
+            lumiere = new GameObject("Lumiere").AddComponent<Light>();
             lumiere.transform.SetParent(magasin.transform, false);
-            lumiere.transform.localPosition = new Vector3(0f, 3f, -0.5f);
             lumiere.type = LightType.Point;
             lumiere.color = new Color(1f, 0.75f, 0.45f);
             lumiere.intensity = 20000f;
             lumiere.range = 9f;
         }
+        lumiere.transform.localPosition = new Vector3(0f, 2.8f, facade - 2.5f);
+
         ConstructeurArmes.preparerMagasinDansLeMonde(magasin);
+        foreach (BoxCollider zone in magasin.GetComponents<BoxCollider>())
+        {
+            if (zone.isTrigger) { zone.center = new Vector3(0f, 1.8f, facade - 2.2f); zone.size = new Vector3(5.4f, 3f, 4f); }
+        }
 
         GameObject tiGuy = GameObject.Find("PNJ_TiGuy");
         if (tiGuy == null) { tiGuy = instancier(dossierPersonnages + "P_Ti_Guy.prefab", null, "PNJ_TiGuy"); }
         if (tiGuy != null)
         {
-            Vector3 derriereLeComptoir = magasin.transform.position - normale * 2.6f;
-            derriereLeComptoir.y = magasin.transform.position.y;
+            Vector3 derriereLeComptoir = magasin.transform.TransformPoint(new Vector3(0f, hauteurPlancher, facade - 3.7f));
             tiGuy.transform.SetPositionAndRotation(derriereLeComptoir, faceAuJoueur);
             preparerPnj(tiGuy, "TI-GUY");
         }
+        placerGenerateurSousSol(magasin.transform, facade, hauteurPlancher);
+        deplacerDepartDevantLeMagasin(joueur, magasin.transform, facade);
+        placerGenerateurDeRue();
+        journal.AppendLine("Distance mur-joueur : " + Vector3.Distance(pointMur, depart).ToString("F1") + " m, façade à " + facade.ToString("F1") + " m du mur");
         journal.AppendLine("Magasin de Ti-Guy placé en " + magasin.transform.position.ToString("F0"));
         return magasin;
+    }
+
+    // La pièce du sous-sol s'adosse au mur : l'arrière ouvert contre le mur, la façade vers la rue. Retourne la distance de la façade.
+    static float placerDevanture(Transform racine)
+    {
+        Transform devanture = racine.Find("Devanture");
+        if (devanture == null)
+        {
+            GameObject modele = instancier(dossierDecor + "Devanture_SousSol_TiGuy.fbx", racine, "Devanture");
+            if (modele == null) { return 3.5f; }
+            devanture = modele.transform;
+            foreach (MeshFilter filtre in devanture.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!filtre.name.Contains("Decor")) { recuperer<MeshCollider>(filtre.gameObject); }
+            }
+        }
+        devanture.localPosition = Vector3.zero;
+        devanture.localRotation = Quaternion.identity;
+        Renderer toit = trouverRendu(devanture, "Devanture_Toit");
+        if (toit != null) { recuperer<NavMeshModifier>(toit.gameObject).ignoreFromBuild = true; }
+        Renderer sol = trouverRendu(devanture, "Devanture_Sol");
+        Renderer decor = trouverRendu(devanture, "Devanture_Decor");
+        if (sol == null) { return 3.5f; }
+        if (decor != null && profondeurLocale(racine, decor, true) < profondeurLocale(racine, sol, true))
+        {
+            devanture.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        }
+        Renderer murs = trouverRendu(devanture, "Devanture_Murs");
+        if (murs == null) { murs = sol; }
+        float arriere = profondeurLocale(racine, murs, false);
+        float avant = -profondeurLocale(racine, murs, false, true);
+        devanture.localPosition = new Vector3(0f, 0f, 0.05f - arriere);
+        return avant - arriere + 0.05f;
+    }
+
+    // Profondeur (axe z de la racine) d'un maillage : son centre, son point le plus proche du mur, ou le plus loin
+    static float profondeurLocale(Transform racine, Renderer rendu, bool centre, bool plusLoin = false)
+    {
+        MeshFilter filtre = rendu.GetComponent<MeshFilter>();
+        Bounds limites = filtre != null && filtre.sharedMesh != null ? filtre.sharedMesh.bounds : new Bounds(Vector3.zero, Vector3.zero);
+        if (centre) { return racine.InverseTransformPoint(rendu.transform.TransformPoint(limites.center)).z; }
+        float resultat = float.MaxValue;
+        for (int coin = 0; coin < 8; coin++)
+        {
+            Vector3 point = new Vector3((coin & 1) == 0 ? limites.min.x : limites.max.x, (coin & 2) == 0 ? limites.min.y : limites.max.y, (coin & 4) == 0 ? limites.min.z : limites.max.z);
+            float profondeur = racine.InverseTransformPoint(rendu.transform.TransformPoint(point)).z;
+            if (plusLoin) { profondeur = -profondeur; }
+            resultat = Mathf.Min(resultat, profondeur);
+        }
+        return resultat;
+    }
+
+    // L'ancien départ était dans un immeuble creux : le joueur et la mission 1 commencent dans la rue, face au magasin
+    static void deplacerDepartDevantLeMagasin(GameObject joueur, Transform magasin, float facade)
+    {
+        Vector3 departDansLaRue = surLeSol(magasin.TransformPoint(new Vector3(2f, 0f, facade + 9f)));
+        joueur.transform.SetPositionAndRotation(departDansLaRue + Vector3.up * 0.05f, Quaternion.LookRotation(-magasin.forward));
+        GameObject marqueur = GameObject.Find("MissionMarker_M1_Tutoriel.001");
+        if (marqueur == null) { marqueur = GameObject.Find("MissionMarker_M1_Tutoriel"); }
+        if (marqueur != null) { marqueur.transform.position = surLeSol(magasin.TransformPoint(new Vector3(-6f, 0f, facade + 9f))); }
+        journal.AppendLine("Départ du joueur : " + departDansLaRue.ToString("F1") + ", marqueur M1 " + (marqueur != null ? "déplacé" : "introuvable"));
+
+        GameObject marqueurFraude = GameObject.Find("MissionMarker_M2_Fraude_SAAQ.001");
+        if (marqueurFraude == null || !estDansUnImmeuble(marqueurFraude.transform.position)) { return; }
+        float[] decalages = { -35f, 35f, -60f, 60f, -90f, 90f };
+        foreach (float decalage in decalages)
+        {
+            Vector3 candidat = surLeSol(magasin.TransformPoint(new Vector3(decalage, 0f, facade + 9f)));
+            if (estDansUnImmeuble(candidat) || Mathf.Abs(candidat.y - magasin.position.y) > 2f) { continue; }
+            marqueurFraude.transform.position = candidat;
+            journal.AppendLine("Marqueur M2 sorti de l'immeuble : " + candidat.ToString("F0"));
+            return;
+        }
+        journal.AppendLine("Marqueur M2 : aucune place libre trouvée");
+    }
+
+    static bool estDansUnImmeuble(Vector3 position)
+    {
+        RaycastHit[] touches = Physics.RaycastAll(position + Vector3.up * 80f, Vector3.down, 79f, ~0, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit touche in touches)
+        {
+            if (touche.point.y > position.y + 3f && touche.collider.name.StartsWith("Batiments")) { return true; }
+        }
+        return false;
+    }
+
+    static Renderer trouverRendu(Transform parent, string nom)
+    {
+        foreach (Renderer rendu in parent.GetComponentsInChildren<Renderer>(true))
+        {
+            if (rendu.name.StartsWith(nom)) { return rendu; }
+        }
+        return null;
+    }
+
+    // Les cônes qui squattent le sous-sol de Ti-Guy (mission 1) : 10 au total, 4 à la fois
+    static void placerGenerateurSousSol(Transform magasin, float facade, float hauteurPlancher)
+    {
+        GameObject ancien = GameObject.Find("Generateur_SousSol_TiGuy");
+        if (ancien != null) { Object.DestroyImmediate(ancien); }
+        GameObject objet = new GameObject("Generateur_SousSol_TiGuy");
+        objet.transform.SetParent(magasin, false);
+        objet.transform.localPosition = new Vector3(0f, hauteurPlancher, facade - 2.5f);
+        GenerateurEnnemis generateur = objet.AddComponent<GenerateurEnnemis>();
+        GameObject prefabCone = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Ennemis/P_Cone_Tueur.prefab");
+        generateur.prefabsEnnemis = new GameObject[] { prefabCone };
+        Vector3[] positions = { new Vector3(-1.9f, hauteurPlancher, facade - 1.4f), new Vector3(1.9f, hauteurPlancher, facade - 1.4f),
+                                new Vector3(-2f, hauteurPlancher, facade - 4.2f), new Vector3(2f, hauteurPlancher, facade - 4.2f) };
+        Transform[] points = new Transform[positions.Length];
+        for (int index = 0; index < positions.Length; index++)
+        {
+            GameObject point = new GameObject("Point_" + index);
+            point.transform.SetParent(magasin, false);
+            point.transform.localPosition = positions[index];
+            point.transform.SetParent(objet.transform, true);
+            points[index] = point.transform;
+        }
+        generateur.pointsApparition = points;
+        generateur.nombreMaximum = 4;
+        generateur.nombreTotalAFaireApparaitre = 10;
+        generateur.actifAuDemarrage = false;
+        journal.AppendLine("Générateur du sous-sol : " + (prefabCone != null ? "cône OK" : "cône manquant"));
+    }
+
+    // Quelques cônes et déneigeurs qui patrouillent les rues hors des missions
+    static void placerGenerateurDeRue()
+    {
+        GameObject ancien = GameObject.Find("Generateur_Rue");
+        if (ancien != null) { Object.DestroyImmediate(ancien); }
+        GameObject objet = new GameObject("Generateur_Rue");
+        GenerateurEnnemis generateur = objet.AddComponent<GenerateurEnnemis>();
+        List<GameObject> prefabs = new List<GameObject>();
+        foreach (string chemin in new string[] { "Assets/_Project/Prefabs/Ennemis/P_Cone_Tueur.prefab", "Assets/_Project/Prefabs/Personnages/P_Zombie_Deneigeur.prefab" })
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(chemin);
+            if (prefab != null) { prefabs.Add(prefab); }
+        }
+        generateur.prefabsEnnemis = prefabs.ToArray();
+        generateur.pointsApparition = new Transform[0];
+        generateur.modePatrouilleDeRue = true;
+        generateur.actifAuDemarrage = true;
+        journal.AppendLine("Générateur de rue : " + prefabs.Count + " types d'ennemis");
     }
 
     // ---------- PNJ ----------
@@ -367,7 +540,7 @@ public static class SaintsMonde
         if (parent != null) { Object.DestroyImmediate(parent); }
         parent = new GameObject("Bugs_Caches");
 
-        GameObject batiment = GameObject.Find("Avenue Savoie #038");
+        GameObject batiment = premierTrouve("Dep_Murs.001", "Dep_Murs");
         if (batiment != null)
         {
             MeshCollider murDuBatiment = batiment.GetComponent<MeshCollider>();
@@ -376,7 +549,6 @@ public static class SaintsMonde
             Vector3 centreAuSol = new Vector3(limites.center.x, limites.min.y + 1.5f, limites.center.z);
             creerZoneBug(parent, "Bug_MurFantome", TypeBugDecor.TraverseUnMur, centreAuSol, new Vector3(limites.size.x * 0.6f, 3f, limites.size.z * 0.6f),
                 centreAuSol + new Vector3(0f, 6f, -limites.extents.z - 10f), null);
-            // le sol du bâtiment devient le NavMesh habituel ; seul le mur est fantôme
         }
 
         if (joueur != null)
@@ -411,7 +583,7 @@ public static class SaintsMonde
             creerZoneBug(parent, "Bug_DivanVolant", TypeBugDecor.ObjetQuiFlotte, centre, new Vector3(6f, 4f, 6f), centre + new Vector3(5f, 2f, -5f), null);
         }
 
-        GameObject frigo = GameObject.Find("Dep_Frigo_Bieres.001");
+        GameObject frigo = premierTrouve("Chantier_Pelle_Mecanique.001", "Chantier_Pelle_Mecanique", "Dep_Frigo_Bieres.001");
         if (frigo != null)
         {
             GameObjectUtility.SetStaticEditorFlags(frigo, 0);
@@ -421,6 +593,16 @@ public static class SaintsMonde
             creerZoneBug(parent, "Bug_FrigoClignotant", TypeBugDecor.TextureQuiClignote, centre, new Vector3(7f, 4f, 7f), centre + new Vector3(-4f, 1.5f, -4f), null);
         }
         journal.AppendLine("Bugs cachés : " + parent.transform.childCount + " objets");
+    }
+
+    static GameObject premierTrouve(params string[] noms)
+    {
+        foreach (string nom in noms)
+        {
+            GameObject trouve = GameObject.Find(nom);
+            if (trouve != null && trouve.GetComponent<Renderer>() != null) { return trouve; }
+        }
+        return null;
     }
 
     static void creerZoneBug(GameObject parent, string nom, TypeBugDecor type, Vector3 centre, Vector3 taille, Vector3 positionCamera, Transform pointDeRetour)

@@ -1,5 +1,3 @@
-// Outil d'éditeur : capture les portraits des personnages et la carte du monde, et crée les polices TMP.
-// Menus : Saints/10 - Capturer portraits et carte, Saints/11 - Créer les polices TMP
 using System;
 using System.Collections.Generic;
 using System.IO;

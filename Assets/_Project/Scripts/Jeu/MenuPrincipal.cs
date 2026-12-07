@@ -76,7 +76,6 @@ public class MenuPrincipal : MonoBehaviour
             return;
         }
 
-        // Si rien n'est sélectionné, une flèche ou Entrée sélectionne le premier bouton du panneau visible
         GameObject selection = EventSystem.current.currentSelectedGameObject;
         if ((selection == null || !selection.activeInHierarchy) && toucheDeNavigationAppuyee())
         {
@@ -218,6 +217,10 @@ public class MenuPrincipal : MonoBehaviour
         {
             GestionnaireJeu.instance.demarrerOuReprendre();
         }
+        if (selection != null)
+        {
+            selection.annoncerCreation();
+        }
     }
 
     private SelectionPersonnage trouverSelectionPersonnage()
@@ -349,12 +352,13 @@ public class MenuPrincipal : MonoBehaviour
         {
             string controles = "<b>CONTRÔLES</b>\n";
             controles += "ZQSD / WASD : bouger\n";
-            controles += "Shift : courir\n";
-            controles += "Espace : sauter\n";
+            controles += "Shift : courir (super-course : courir sur les murs)\n";
+            controles += "Espace : sauter (maintenir pour charger le super-saut, contre un mur : saut mural)\n";
             controles += "Souris : caméra\n";
             controles += "Clic gauche : frapper / tirer\n";
             controles += "Q (maintenir) : roue des armes\n";
-            controles += "1 à 4 : choisir une arme\n";
+            controles += "1 à 8 ou molette : choisir une arme\n";
+            controles += "M + molette : zoom de la carte\n";
             controles += "R : recharger\n";
             controles += "F : coup de pied\n";
             controles += "E : interagir / purifier\n";

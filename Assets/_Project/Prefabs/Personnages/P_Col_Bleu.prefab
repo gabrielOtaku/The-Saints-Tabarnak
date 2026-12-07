@@ -59,7 +59,7 @@ PrefabInstance:
     - target: {fileID: 5866666021909216657, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       propertyPath: m_Controller
       value: 
-      objectReference: {fileID: 9100000, guid: 245d1e7b49d84cf4c9c5c6109f21bbd3, type: 2}
+      objectReference: {fileID: 9100000, guid: a6cd01a770a4c2c42a1828e519f8aa37, type: 2}
     - target: {fileID: 5866666021909216657, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       propertyPath: m_ApplyRootMotion
       value: 0
@@ -78,23 +78,23 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 8357693645800302633}
+      addedObject: {fileID: 1243846016506860994}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 2933543358527116133}
+      addedObject: {fileID: 6373159290023528766}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 5380626118563192238}
+      addedObject: {fileID: 1415754121460273260}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 7663471680661263601}
+      addedObject: {fileID: 1351615831987830959}
   m_SourcePrefab: {fileID: 100100000, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
 --- !u!1 &404845496476061054 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: bb7612ed19cdc2f48921a82cdf5fc22c, type: 3}
   m_PrefabInstance: {fileID: 675299169888530479}
   m_PrefabAsset: {fileID: 0}
---- !u!136 &8357693645800302633
+--- !u!136 &1243846016506860994
 CapsuleCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -117,7 +117,7 @@ CapsuleCollider:
   m_Height: 1.8
   m_Direction: 1
   m_Center: {x: 0, y: 0.9, z: 0}
---- !u!195 &2933543358527116133
+--- !u!195 &6373159290023528766
 NavMeshAgent:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -139,7 +139,7 @@ NavMeshAgent:
   m_BaseOffset: 0
   m_WalkableMask: 4294967295
   m_ObstacleAvoidanceType: 4
---- !u!114 &5380626118563192238
+--- !u!114 &1415754121460273260
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -155,7 +155,7 @@ MonoBehaviour:
   dureeInvulnerabiliteJoueur: 0.3
   pointsDeVieActuels: 0
   estMort: 0
---- !u!114 &7663471680661263601
+--- !u!114 &1351615831987830959
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -169,6 +169,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::IntelligenceEnnemi
   typeEnnemi: 3
   estActif: 1
+  estEnnemiDeRue: 0
   etatEnnemi: 0
   recompense: 0
   pointsDePatrouille: []

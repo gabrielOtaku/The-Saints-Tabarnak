@@ -14,9 +14,9 @@ public class MagasinArmes : MonoBehaviour
     public GameObject panneauMagasin;
     public TMP_Text texteArgent;
     public TMP_Text texteDescription;
-    [Tooltip("4 cases, index = valeur de TypeArme (la case 0 reste vide)")]
-    public TMP_Text[] textesArmes = new TMP_Text[4];
-    public Button[] boutonsAcheter = new Button[4];
+    [Tooltip("9 cases, index = valeur de TypeArme (mains nues et batte restent vides : elles ne sont pas en vente)")]
+    public TMP_Text[] textesArmes = new TMP_Text[9];
+    public Button[] boutonsAcheter = new Button[9];
     public Button boutonMunitions;
     public Button boutonFermer;
 
@@ -38,6 +38,26 @@ public class MagasinArmes : MonoBehaviour
     {
         "Un pistolet de plus! Garde-le pour les cônes, pas pour ta belle-mère.",
         "Vendu! Rappel : viser, c'est fermer un œil. Les deux, c'est de la prière."
+    };
+    private string[] repliquesAchatPelle =
+    {
+        "Une pelle à neige! L'outil officiel de l'hiver québécois, pis maintenant du recyclage de cônes.",
+        "Lourde, lente, mais ça replace un cône dans le banc de neige. Fais attention à ton dos."
+    };
+    private string[] repliquesAchatMitraillette =
+    {
+        "Une mitraillette! Maintiens le clic pis prie. Plus tu tires, plus ça part dans tous les sens, comme ma belle-sœur.",
+        "Ça crache vite, ça! Garde des chargeurs, le Grand Cône aime pas les surprises."
+    };
+    private string[] repliquesAchatLanceCones =
+    {
+        "Un lance-cônes! Ironique, hein? On leur renvoie leur propre cocktail. 2 000 piasses de justice poétique.",
+        "Tire un cône orange qui explose. Je sais pas qui a inventé ça, mais je le paye en cartes de hockey."
+    };
+    private string[] repliquesAchatSlush =
+    {
+        "Le canon à slush! Ça ralentit tout ce qui bouge. Même mon beau-frère au buffet.",
+        "Du slush à haute pression! Goût framboise bleue, effet : lenteur. Pas pour boire."
     };
     private string[] repliquesAchatFusil =
     {
@@ -67,7 +87,7 @@ public class MagasinArmes : MonoBehaviour
     };
     private string[] repliquesPasDeMunitions =
     {
-        "Des munitions pour un bâton? Frappe, c'est gratuit. Pis ça se recharge tout seul avec le bras."
+        "Des munitions pour une arme de mêlée? Frappe, c'est gratuit. Pis ça se recharge tout seul avec le bras."
     };
 
     private void Awake()
@@ -89,7 +109,6 @@ public class MagasinArmes : MonoBehaviour
     {
         if (magasinOuvert)
         {
-            // Échap est géré par GestionnaireJeu, qui appelle fermer() ; une pause referme aussi le magasin
             bool jeuEnPause = GestionnaireJeu.instance != null && GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu;
             if (jeuEnPause)
             {
@@ -194,6 +213,11 @@ public class MagasinArmes : MonoBehaviour
         acheterArme(TypeArme.BatonHockey);
     }
 
+    public void boutonAcheterPelle()
+    {
+        acheterArme(TypeArme.PelleANeige);
+    }
+
     public void boutonAcheterPistolet()
     {
         acheterArme(TypeArme.Pistolet);
@@ -204,6 +228,21 @@ public class MagasinArmes : MonoBehaviour
         acheterArme(TypeArme.FusilAPompe);
     }
 
+    public void boutonAcheterMitraillette()
+    {
+        acheterArme(TypeArme.Mitraillette);
+    }
+
+    public void boutonAcheterLanceCones()
+    {
+        acheterArme(TypeArme.LanceCones);
+    }
+
+    public void boutonAcheterSlush()
+    {
+        acheterArme(TypeArme.CanonASlush);
+    }
+
     public void boutonFermerMagasin()
     {
         fermer();
@@ -212,6 +251,10 @@ public class MagasinArmes : MonoBehaviour
     private void acheterArme(TypeArme type)
     {
         if (SystemeArmes.instance == null || Portefeuille.instance == null)
+        {
+            return;
+        }
+        if (!SystemeArmes.instance.armeEstEnVente(type))
         {
             return;
         }
@@ -240,9 +283,25 @@ public class MagasinArmes : MonoBehaviour
         {
             direTiGuy(repliquesAchatBaton);
         }
+        else if (type == TypeArme.PelleANeige)
+        {
+            direTiGuy(repliquesAchatPelle);
+        }
         else if (type == TypeArme.Pistolet)
         {
             direTiGuy(repliquesAchatPistolet);
+        }
+        else if (type == TypeArme.Mitraillette)
+        {
+            direTiGuy(repliquesAchatMitraillette);
+        }
+        else if (type == TypeArme.LanceCones)
+        {
+            direTiGuy(repliquesAchatLanceCones);
+        }
+        else if (type == TypeArme.CanonASlush)
+        {
+            direTiGuy(repliquesAchatSlush);
         }
         else
         {
@@ -302,7 +361,7 @@ public class MagasinArmes : MonoBehaviour
             texteArgent.text = Portefeuille.instance.argent + " $";
         }
 
-        for (int index = 1; index < 4; index++)
+        for (int index = 2; index < 9; index++)
         {
             TypeArme type = (TypeArme)index;
             bool possedee = armes.possedeArme(type);
@@ -391,15 +450,15 @@ public class MagasinArmes : MonoBehaviour
             boutonFermer = trouverBouton(racine, "BoutonFermer");
         }
 
-        if (textesArmes == null || textesArmes.Length < 4)
+        if (textesArmes == null || textesArmes.Length < 9)
         {
-            textesArmes = new TMP_Text[4];
+            textesArmes = new TMP_Text[9];
         }
-        if (boutonsAcheter == null || boutonsAcheter.Length < 4)
+        if (boutonsAcheter == null || boutonsAcheter.Length < 9)
         {
-            boutonsAcheter = new Button[4];
+            boutonsAcheter = new Button[9];
         }
-        for (int index = 1; index < 4; index++)
+        for (int index = 2; index < 9; index++)
         {
             string nomArme = ((TypeArme)index).ToString();
             if (textesArmes[index] == null)
@@ -435,19 +494,35 @@ public class MagasinArmes : MonoBehaviour
 
     private void brancherBoutons()
     {
-        if (boutonsAcheter != null && boutonsAcheter.Length >= 4)
+        if (boutonsAcheter != null && boutonsAcheter.Length >= 9)
         {
-            if (boutonsAcheter[1] != null)
-            {
-                boutonsAcheter[1].onClick.AddListener(boutonAcheterBaton);
-            }
             if (boutonsAcheter[2] != null)
             {
-                boutonsAcheter[2].onClick.AddListener(boutonAcheterPistolet);
+                boutonsAcheter[2].onClick.AddListener(boutonAcheterBaton);
             }
             if (boutonsAcheter[3] != null)
             {
-                boutonsAcheter[3].onClick.AddListener(boutonAcheterFusil);
+                boutonsAcheter[3].onClick.AddListener(boutonAcheterPelle);
+            }
+            if (boutonsAcheter[4] != null)
+            {
+                boutonsAcheter[4].onClick.AddListener(boutonAcheterPistolet);
+            }
+            if (boutonsAcheter[5] != null)
+            {
+                boutonsAcheter[5].onClick.AddListener(boutonAcheterFusil);
+            }
+            if (boutonsAcheter[6] != null)
+            {
+                boutonsAcheter[6].onClick.AddListener(boutonAcheterMitraillette);
+            }
+            if (boutonsAcheter[7] != null)
+            {
+                boutonsAcheter[7].onClick.AddListener(boutonAcheterLanceCones);
+            }
+            if (boutonsAcheter[8] != null)
+            {
+                boutonsAcheter[8].onClick.AddListener(boutonAcheterSlush);
             }
         }
         if (boutonMunitions != null)

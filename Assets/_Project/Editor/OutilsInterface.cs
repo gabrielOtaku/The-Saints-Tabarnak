@@ -1,4 +1,3 @@
-// Outils d'interface partagés (style « Saints Row adapté ») : panneaux, textes, boutons, images.
 using System.IO;
 using TMPro;
 using UnityEditor;

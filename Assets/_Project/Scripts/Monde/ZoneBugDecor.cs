@@ -33,7 +33,7 @@ public class ZoneBugDecor : MonoBehaviour
     private static Vector3 dernierePositionSure;
     private static bool positionSureConnue;
     private static float prochaineMemorisation;
-    private static bool uneCinematiqueEstEnCours;
+    public static bool uneCinematiqueEstEnCours;
 
     void Reset()
     {
@@ -114,7 +114,8 @@ public class ZoneBugDecor : MonoBehaviour
         cinematiqueEnCours = false;
         uneCinematiqueEstEnCours = false;
 
-        if (GestionnaireJeu.instance == null || GestionnaireJeu.instance.etatActuel == EtatJeu.Jeu)
+        bool interfaceOuverte = GestionnaireJeu.instance != null && GestionnaireJeu.instance.interfaceOuverte;
+        if ((GestionnaireJeu.instance == null || GestionnaireJeu.instance.etatActuel == EtatJeu.Jeu) && !interfaceOuverte)
         {
             Time.timeScale = 1.0f;
         }

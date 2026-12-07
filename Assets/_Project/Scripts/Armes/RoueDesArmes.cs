@@ -3,13 +3,12 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Roue des armes façon Saints Row : maintenir Q, viser avec la souris, relâcher pour équiper.
-// À mettre sur un objet toujours actif de l'interface (le panneau, lui, est caché).
 public class RoueDesArmes : MonoBehaviour
 {
     [Header("Interface")]
     public GameObject panneauRoue;
-    [Tooltip("4 cases, index = valeur de TypeArme : haut, droite, bas, gauche")]
-    public Image[] casesArmes = new Image[4];
+    [Tooltip("9 cases, index = valeur de TypeArme : 0 = mains nues au centre, 1 à 8 en cercle depuis le haut, sens horaire")]
+    public Image[] casesArmes = new Image[9];
     public TMP_Text texteNomArme;
 
     [Header("Réglages")]
@@ -22,6 +21,8 @@ public class RoueDesArmes : MonoBehaviour
 
     private bool roueOuverte;
     private int indexSurvole;
+    private Vector2 positionSourisOuverture;
+    private bool sourisABouge;
 
     private void Start()
     {
@@ -47,7 +48,12 @@ public class RoueDesArmes : MonoBehaviour
 
     private bool entreeAutorisee()
     {
-        if (SystemeArmes.instance == null || Time.timeScale == 0f)
+        if (SystemeArmes.instance == null || Time.timeScale == 0f || ZoneBugDecor.uneCinematiqueEstEnCours)
+        {
+            return false;
+        }
+        Sante santeJoueur = SystemeArmes.instance.GetComponent<Sante>();
+        if (santeJoueur != null && santeJoueur.estMort)
         {
             return false;
         }
@@ -62,6 +68,8 @@ public class RoueDesArmes : MonoBehaviour
     {
         roueOuverte = true;
         indexSurvole = (int)SystemeArmes.instance.armeEquipee;
+        positionSourisOuverture = Input.mousePosition;
+        sourisABouge = false;
         if (panneauRoue != null)
         {
             panneauRoue.SetActive(true);
@@ -76,7 +84,6 @@ public class RoueDesArmes : MonoBehaviour
 
     private void gererRoueOuverte()
     {
-        // Pause ou fin de partie pendant la roue : on la ferme sans toucher au temps
         if (GestionnaireJeu.instance != null && (GestionnaireJeu.instance.etatActuel != EtatJeu.Jeu || !GestionnaireJeu.instance.interfaceOuverte))
         {
             fermerRoue();
@@ -96,13 +103,24 @@ public class RoueDesArmes : MonoBehaviour
         }
     }
 
-    // La case choisie suit la direction de la souris depuis le centre de l'écran
+    // La souris au centre choisit les mains nues, sinon la case dans sa direction (8 cases de 45 degrés)
     private void trouverCaseSurvolee()
     {
         Vector2 centre = new Vector2(Screen.width / 2f, Screen.height / 2f);
-        Vector2 decalage = (Vector2)Input.mousePosition - centre;
+        Vector2 positionSouris = Input.mousePosition;
+        if (!sourisABouge && Vector2.Distance(positionSouris, positionSourisOuverture) > 3f)
+        {
+            sourisABouge = true;
+        }
+        if (!sourisABouge)
+        {
+            return;
+        }
+
+        Vector2 decalage = positionSouris - centre;
         if (decalage.magnitude < zoneMorte)
         {
+            indexSurvole = 0;
             return;
         }
 
@@ -111,7 +129,7 @@ public class RoueDesArmes : MonoBehaviour
         {
             angle = angle + 360f;
         }
-        indexSurvole = Mathf.RoundToInt(angle / 90f) % 4;
+        indexSurvole = Mathf.RoundToInt(angle / 45f) % 8 + 1;
     }
 
     private void rafraichirCases()
@@ -122,7 +140,7 @@ public class RoueDesArmes : MonoBehaviour
             return;
         }
 
-        for (int index = 0; index < casesArmes.Length && index < 4; index++)
+        for (int index = 0; index < casesArmes.Length && index < 9; index++)
         {
             if (casesArmes[index] == null)
             {

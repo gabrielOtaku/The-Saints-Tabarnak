@@ -59,6 +59,14 @@ public class TelephoneMenu : MonoBehaviour
         {
             return;
         }
+        GameObject joueur = GameObject.FindGameObjectWithTag("Player");
+        Sante santeJoueur = null;
+        if (joueur != null) { santeJoueur = joueur.GetComponent<Sante>(); }
+        if (santeJoueur != null && santeJoueur.estMort)
+        {
+            if (telephoneOuvert) { fermer(); }
+            return;
+        }
 
         if (Input.GetKeyDown(KeyCode.Tab) && !parametresOuverts())
         {
@@ -190,14 +198,14 @@ public class TelephoneMenu : MonoBehaviour
         string texte = "";
         if (SystemeArmes.instance != null)
         {
-            for (int index = 0; index < 4; index++)
+            for (int index = 1; index <= 8; index++)
             {
                 TypeArme type = (TypeArme)index;
                 if (!SystemeArmes.instance.possedeArme(type))
                 {
                     continue;
                 }
-                texte += (index + 1) + " - " + SystemeArmes.instance.nomArme(type);
+                texte += index + " - " + SystemeArmes.instance.nomArme(type);
                 if (SystemeArmes.instance.armeEquipee == type)
                 {
                     texte += "  <color=#FF7A1A>(équipée)</color>";

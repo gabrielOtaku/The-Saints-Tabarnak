@@ -42,6 +42,16 @@ public class SelectionPersonnage : MonoBehaviour
         if (combat != null) { combat.rafraichirAnimateur(); }
     }
 
+    // Le passage au guichet 3 de la SAAQ, juste après la création du personnage
+    public void annoncerCreation()
+    {
+        if (BoiteDialogue.instance == null) { return; }
+        BoiteDialogue.instance.afficherReplique("PRÉPOSÉE", "Numéro 666… guichet 3.");
+        BoiteDialogue.instance.afficherReplique("MAÎTRE DU JEU", "Évidemment.");
+        BoiteDialogue.instance.afficherReplique("PRÉPOSÉE", "Votre dossier est complet. Délai de traitement : 18 mois. Bonne journée. … Pas vraiment.");
+        BoiteDialogue.instance.afficherReplique("MAÎTRE DU JEU", "Ton formulaire a planté pendant la création. T'es modélisé dans un bug. Bienvenue dans la matrice.");
+    }
+
     // Si les modèles ne sont pas glissés dans l'Inspector, on les cherche par leur nom
     private void trouverLesModeles()
     {

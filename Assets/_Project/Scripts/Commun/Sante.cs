@@ -19,7 +19,6 @@ public class Sante : MonoBehaviour
 
     private void Awake()
     {
-        // Remplie dans Awake pour que les autres scripts la trouvent déjà pleine dans Start
         pointsDeVieActuels = pointsDeVieMaximum;
         estMort = false;
         rafraichirAnimateur();
@@ -88,6 +87,12 @@ public class Sante : MonoBehaviour
         }
     }
 
+    public void augmenterVieMaximum(float quantite)
+    {
+        pointsDeVieMaximum = pointsDeVieMaximum + quantite;
+        soigner(pointsDeVieMaximum);
+    }
+
     // Retourne un nombre entre 0 et 1 pour remplir la barre de vie
     public float pourcentageDeVie()
     {
@@ -102,7 +107,6 @@ public class Sante : MonoBehaviour
     {
         estMort = true;
 
-        // Une des 3 animations de mort est choisie au hasard avant de lancer la mort
         if (animateur != null)
         {
             if (animateurAParametre("TypeMort")) { animateur.SetInteger("TypeMort", Random.Range(0, 3)); }
@@ -127,7 +131,6 @@ public class Sante : MonoBehaviour
             deplacementJoueur.peutBouger = false;
         }
 
-        // On laisse 2 secondes pour voir l'animation avant l'écran de défaite
         Invoke("declencherDefaite", 3.5f);
     }
 
@@ -154,6 +157,7 @@ public class Sante : MonoBehaviour
 
         if (intelligenceEnnemi != null)
         {
+            intelligenceEnnemi.direRepliqueDeMort();
             intelligenceEnnemi.enabled = false;
         }
 
@@ -167,7 +171,6 @@ public class Sante : MonoBehaviour
             agentNavigation.enabled = false;
         }
 
-        // Colliders désactivés pour que les balles passent à travers le cadavre
         Collider[] collisionneurs = GetComponentsInChildren<Collider>();
         foreach (Collider collisionneur in collisionneurs)
         {

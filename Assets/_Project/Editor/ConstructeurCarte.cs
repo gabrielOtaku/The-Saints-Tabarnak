@@ -8,7 +8,6 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // Construit la mini-carte, la carte du téléphone et les dialogues avec portraits.
-// Appelé par SaintsInterface avec le Canvas « Interface ».
 public static class ConstructeurCarte
 {
     private const string dossierCarte = "Assets/_Project/UI/Carte/";
@@ -42,6 +41,7 @@ public static class ConstructeurCarte
         construireMiniCarte(canvas, cercle, flecheJoueur, carte);
         construireCarteTelephone(canvas, cercle, flecheJoueur, carte);
         construireDialogues(canvas);
+        construireIndicateurObjectif(canvas, flecheJoueur);
         ajouterPersonnagesParlants();
 
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
@@ -55,7 +55,11 @@ public static class ConstructeurCarte
             if (ancienne.gameObject == canvas.gameObject) { Object.DestroyImmediate(ancienne); }
             else { Object.DestroyImmediate(ancienne.gameObject); }
         }
-        string[] nomsASupprimer = { "MiniCarte", "CarteTelephone", "BoiteDialogue", "PanneauDialogue", "TexteAide" };
+        foreach (IndicateurObjectif ancien in canvas.GetComponentsInChildren<IndicateurObjectif>(true))
+        {
+            Object.DestroyImmediate(ancien);
+        }
+        string[] nomsASupprimer = { "MiniCarte", "CarteTelephone", "BoiteDialogue", "PanneauDialogue", "TexteAide", "IndicateurObjectif" };
         foreach (string nom in nomsASupprimer)
         {
             Transform ancien = canvas.Find(nom);
@@ -281,6 +285,7 @@ public static class ConstructeurCarte
         masque.gameObject.AddComponent<Mask>().showMaskGraphic = false;
 
         RawImage imageCarte = creerImageCarte(masque.transform, carte);
+        RectTransform conteneurTrace = creerConteneur(masque.transform, "Trace");
         RectTransform conteneurIcones = creerConteneur(masque.transform, "Icones");
         RectTransform fleche = creerFleche(conteneurIcones.parent, flecheJoueur, 44.0f);
 
@@ -289,6 +294,7 @@ public static class ConstructeurCarte
         miniCarte.conteneurIcones = conteneurIcones;
         miniCarte.fleche = fleche;
         miniCarte.contenu = contenu;
+        miniCarte.conteneurTrace = conteneurTrace;
         miniCarte.carteComplete = false;
         miniCarte.cadreRond = true;
         assignerPointsInteret(miniCarte);
@@ -320,6 +326,7 @@ public static class ConstructeurCarte
 
         Image fond = creerImage(racine.transform, "Fond", OutilsInterface.spriteBlanc(), OutilsInterface.noir, 8.0f);
         RawImage imageCarte = creerImageCarte(fond.transform, carte);
+        RectTransform conteneurTrace = creerConteneur(fond.transform, "Trace");
         RectTransform conteneurIcones = creerConteneur(fond.transform, "Icones");
         RectTransform fleche = creerFleche(fond.transform, flecheJoueur, 48.0f);
 
@@ -328,6 +335,7 @@ public static class ConstructeurCarte
         miniCarte.conteneurIcones = conteneurIcones;
         miniCarte.fleche = fleche;
         miniCarte.contenu = null;
+        miniCarte.conteneurTrace = conteneurTrace;
         miniCarte.carteComplete = true;
         miniCarte.cadreRond = false;
         assignerPointsInteret(miniCarte);
@@ -408,6 +416,45 @@ public static class ConstructeurCarte
         panneauSousTitre.SetActive(false);
         panneauDistant.SetActive(false);
         texteAide.gameObject.SetActive(false);
+    }
+
+    // Losange orange, distance et flèche de bord ; le script IndicateurObjectif va sur le Canvas
+    private static void construireIndicateurObjectif(Transform canvas, Sprite flecheJoueur)
+    {
+        GameObject racine = new GameObject("IndicateurObjectif", typeof(RectTransform));
+        racine.transform.SetParent(canvas, false);
+        etirer(racine.GetComponent<RectTransform>(), 0.0f);
+        racine.transform.SetAsFirstSibling();
+
+        Vector2 centre = new Vector2(0.5f, 0.5f);
+        Image losange = OutilsInterface.image(racine.transform, "Losange", OutilsInterface.spriteBlanc(), centre, centre);
+        losange.rectTransform.sizeDelta = new Vector2(34.0f, 34.0f);
+        losange.rectTransform.localEulerAngles = new Vector3(0.0f, 0.0f, 45.0f);
+        losange.color = OutilsInterface.orange;
+        Outline contourLosange = losange.gameObject.AddComponent<Outline>();
+        contourLosange.effectColor = Color.black;
+        contourLosange.effectDistance = new Vector2(3.0f, -3.0f);
+
+        Image fleche = OutilsInterface.image(racine.transform, "FlecheBord", flecheJoueur, centre, centre);
+        fleche.rectTransform.sizeDelta = new Vector2(64.0f, 64.0f);
+        fleche.color = OutilsInterface.orange;
+        Outline contourFleche = fleche.gameObject.AddComponent<Outline>();
+        contourFleche.effectColor = Color.black;
+        contourFleche.effectDistance = new Vector2(3.0f, -3.0f);
+        fleche.gameObject.SetActive(false);
+
+        TMP_Text texteDistance = OutilsInterface.texte(racine.transform, "TexteDistance", "", 28.0f, TextAlignmentOptions.Center, centre, centre);
+        texteDistance.rectTransform.sizeDelta = new Vector2(220.0f, 44.0f);
+        texteDistance.fontStyle = FontStyles.Bold;
+        texteDistance.color = OutilsInterface.blanc;
+
+        IndicateurObjectif indicateur = canvas.gameObject.GetComponent<IndicateurObjectif>();
+        if (indicateur == null) { indicateur = canvas.gameObject.AddComponent<IndicateurObjectif>(); }
+        indicateur.racineIndicateur = racine;
+        indicateur.losange = losange.rectTransform;
+        indicateur.fleche = fleche.rectTransform;
+        indicateur.texteDistance = texteDistance;
+        EditorUtility.SetDirty(indicateur);
     }
 
     private static void chargerPortraits(BoiteDialogue boiteDialogue)

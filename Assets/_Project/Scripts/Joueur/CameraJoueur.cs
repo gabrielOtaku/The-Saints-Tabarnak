@@ -16,6 +16,12 @@ public class CameraJoueur : MonoBehaviour
         if (orbitalFollow == null)
         {
             Debug.LogWarning("CameraJoueur : il manque le composant CinemachineOrbitalFollow sur cet objet.");
+            return;
+        }
+        GameObject joueur = GameObject.FindGameObjectWithTag("Player");
+        if (joueur != null)
+        {
+            orbitalFollow.HorizontalAxis.Value = Mathf.DeltaAngle(0f, joueur.transform.eulerAngles.y);
         }
     }
 
@@ -36,7 +42,6 @@ public class CameraJoueur : MonoBehaviour
         float nouvelleValeurHorizontale = orbitalFollow.HorizontalAxis.Value + sourisX * sensibiliteHorizontale;
         orbitalFollow.HorizontalAxis.Value = limiterAxe(nouvelleValeurHorizontale, orbitalFollow.HorizontalAxis.Range, orbitalFollow.HorizontalAxis.Wrap);
 
-        // Souris vers le haut = on regarde vers le haut (valeur plus petite)
         float deplacementVertical = -sourisY * sensibiliteVerticale;
         if (Parametres.inversionAxeY)
         {

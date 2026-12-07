@@ -4,11 +4,17 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Construit l'interface du magasin d'armes et de la roue des armes (appelé par SaintsInterface).
+// Construit l'interface du magasin d'armes et de la roue des armes (appelé par SaintsInterface),
 public static class ConstructeurArmes
 {
-    private static string[] nomsDesArmes = { "MainsNues", "BatonHockey", "Pistolet", "FusilAPompe" };
-    private static string[] titresDesArmes = { "MAINS NUES", "BÂTON DE HOCKEY", "PISTOLET", "FUSIL À POMPE" };
+    private const int nombreDeTypes = 9;
+    private const string dossierModeles = "Assets/_Project/Models/Armes/";
+    private const string dossierPrefabs = "Assets/_Project/Prefabs/Armes";
+    private const string dossierMateriaux = "Assets/_Project/Materials/Armes";
+
+    private static string[] nomsDesArmes = { "MainsNues", "BatteSaumon", "BatonHockey", "PelleANeige", "Pistolet", "FusilAPompe", "Mitraillette", "LanceCones", "CanonASlush" };
+    private static string[] titresDesArmes = { "MAINS NUES", "BATTE-SAUMON SAUVAGE", "BÂTON DE HOCKEY", "PELLE À NEIGE", "PISTOLET", "FUSIL À POMPE", "MITRAILLETTE", "LANCE-CÔNES", "CANON À SLUSH" };
+    private static string[] fichiersModeles = { null, "Batte_Saumon.fbx", "Baton_Hockey.fbx", "Pelle_Deneigeur.fbx", "Pistolet.fbx", "Fusil_A_Pompe.fbx", "Mitraillette.fbx", "Lance_Cones.fbx", "Canon_Slush.fbx" };
 
     public static void construire(Transform canvas)
     {
@@ -74,9 +80,9 @@ public static class ConstructeurArmes
 
         SerializedProperty textesArmes = magasinSerialise.FindProperty("textesArmes");
         SerializedProperty boutonsAcheter = magasinSerialise.FindProperty("boutonsAcheter");
-        textesArmes.arraySize = 4;
-        boutonsAcheter.arraySize = 4;
-        for (int index = 1; index < 4; index++)
+        textesArmes.arraySize = nombreDeTypes;
+        boutonsAcheter.arraySize = nombreDeTypes;
+        for (int index = 2; index < nombreDeTypes; index++)
         {
             Transform texte = trouverEnfantParNom(panneau, "TexteArme_" + nomsDesArmes[index]);
             Transform bouton = trouverEnfantParNom(panneau, "BoutonAcheter_" + nomsDesArmes[index]);
@@ -116,22 +122,31 @@ public static class ConstructeurArmes
         argent.fontStyle = FontStyles.Bold | FontStyles.Italic;
         argent.color = OutilsInterface.orange;
 
-        for (int index = 1; index < 4; index++)
+        for (int index = 2; index < nombreDeTypes; index++)
         {
-            float haut = 0.71f - (index - 1) * 0.14f;
+            int position = index - 2;
+            int colonne = position % 2;
+            int rangee = position / 2;
+            float gauche = 0.14f + colonne * 0.37f;
+            float haut = 0.72f - rangee * 0.115f;
             string nomArme = nomsDesArmes[index];
 
-            GameObject ligne = OutilsInterface.panneau(racine.transform, "Ligne_" + nomArme, new Color(0.04f, 0.04f, 0.07f, 0.85f), new Vector2(0.14f, haut - 0.12f), new Vector2(0.86f, haut));
-            TMP_Text texteArme = OutilsInterface.texte(ligne.transform, "TexteArme_" + nomArme, titresDesArmes[index], 30f, TextAlignmentOptions.Left, new Vector2(0.03f, 0.05f), new Vector2(0.66f, 0.95f));
+            GameObject ligne = OutilsInterface.panneau(racine.transform, "Ligne_" + nomArme, new Color(0.04f, 0.04f, 0.07f, 0.85f), new Vector2(gauche, haut - 0.105f), new Vector2(gauche + 0.35f, haut));
+            TMP_Text texteArme = OutilsInterface.texte(ligne.transform, "TexteArme_" + nomArme, titresDesArmes[index], 24f, TextAlignmentOptions.Left, new Vector2(0.03f, 0.05f), new Vector2(0.58f, 0.95f));
             texteArme.color = OutilsInterface.blanc;
-            OutilsInterface.bouton(ligne.transform, "BoutonAcheter_" + nomArme, "ACHETER", new Vector2(0.7f, 0.12f), new Vector2(0.97f, 0.88f));
+            Button boutonAchat = OutilsInterface.bouton(ligne.transform, "BoutonAcheter_" + nomArme, "ACHETER", new Vector2(0.6f, 0.12f), new Vector2(0.97f, 0.88f));
+            TMP_Text libelleAchat = boutonAchat.GetComponentInChildren<TMP_Text>();
+            if (libelleAchat != null)
+            {
+                libelleAchat.fontSize = 28f;
+            }
         }
 
-        TMP_Text description = OutilsInterface.texte(racine.transform, "TexteDescription", "", 26f, TextAlignmentOptions.TopLeft, new Vector2(0.14f, 0.18f), new Vector2(0.86f, 0.27f));
+        TMP_Text description = OutilsInterface.texte(racine.transform, "TexteDescription", "", 26f, TextAlignmentOptions.TopLeft, new Vector2(0.14f, 0.2f), new Vector2(0.86f, 0.265f));
         description.color = OutilsInterface.blanc;
 
-        OutilsInterface.bouton(racine.transform, "BoutonMunitions", "MUNITIONS", new Vector2(0.14f, 0.1f), new Vector2(0.5f, 0.21f));
-        OutilsInterface.bouton(racine.transform, "BoutonFermer", "FERMER", new Vector2(0.62f, 0.1f), new Vector2(0.86f, 0.21f));
+        OutilsInterface.bouton(racine.transform, "BoutonMunitions", "MUNITIONS", new Vector2(0.14f, 0.09f), new Vector2(0.5f, 0.19f));
+        OutilsInterface.bouton(racine.transform, "BoutonFermer", "FERMER", new Vector2(0.62f, 0.09f), new Vector2(0.86f, 0.19f));
 
         racine.SetActive(false);
     }
@@ -140,34 +155,38 @@ public static class ConstructeurArmes
     {
         GameObject racine = OutilsInterface.panneau(canvas, "PanneauRoue", new Color(0.04f, 0.02f, 0.1f, 0.55f), Vector2.zero, Vector2.one);
 
-        Vector2[] centres =
+        Image[] cases = new Image[nombreDeTypes];
+        for (int index = 0; index < nombreDeTypes; index++)
         {
-            new Vector2(0.5f, 0.74f),
-            new Vector2(0.66f, 0.5f),
-            new Vector2(0.5f, 0.26f),
-            new Vector2(0.34f, 0.5f)
-        };
+            Vector2 centre = new Vector2(0.5f, 0.5f);
+            Vector2 demiTaille = new Vector2(0.055f, 0.04f);
+            float taillePolice = 20f;
+            if (index == 0)
+            {
+                demiTaille = new Vector2(0.05f, 0.07f);
+                taillePolice = 24f;
+            }
+            else
+            {
+                float angle = (index - 1) * 45f * Mathf.Deg2Rad;
+                centre = new Vector2(0.5f + 0.177f * Mathf.Sin(angle), 0.5f + 0.315f * Mathf.Cos(angle));
+            }
 
-        Image[] cases = new Image[4];
-        for (int index = 0; index < 4; index++)
-        {
-            Vector2 minimum = centres[index] - new Vector2(0.08f, 0.1f);
-            Vector2 maximum = centres[index] + new Vector2(0.08f, 0.1f);
-            GameObject caseArme = OutilsInterface.panneauIncline(racine.transform, "CaseArme_" + nomsDesArmes[index], OutilsInterface.violet, minimum, maximum, -6f);
+            GameObject caseArme = OutilsInterface.panneauIncline(racine.transform, "CaseArme_" + nomsDesArmes[index], OutilsInterface.violet, centre - demiTaille, centre + demiTaille, -6f);
             cases[index] = caseArme.GetComponent<Image>();
 
-            TMP_Text nomCase = OutilsInterface.texte(caseArme.transform, "TexteCase", titresDesArmes[index], 26f, TextAlignmentOptions.Center, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.95f));
+            TMP_Text nomCase = OutilsInterface.texte(caseArme.transform, "TexteCase", titresDesArmes[index], taillePolice, TextAlignmentOptions.Center, new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.95f));
             nomCase.font = OutilsInterface.policeTitre();
             nomCase.fontStyle = FontStyles.Bold | FontStyles.Italic;
             nomCase.color = OutilsInterface.blanc;
         }
 
-        TMP_Text nomArme = OutilsInterface.texte(racine.transform, "TexteNomArme", "", 30f, TextAlignmentOptions.Center, new Vector2(0.4f, 0.43f), new Vector2(0.6f, 0.57f));
+        TMP_Text nomArme = OutilsInterface.texte(racine.transform, "TexteNomArme", "", 28f, TextAlignmentOptions.Center, new Vector2(0.4f, 0.31f), new Vector2(0.6f, 0.42f));
         nomArme.font = OutilsInterface.policeTitre();
         nomArme.fontStyle = FontStyles.Bold | FontStyles.Italic;
         nomArme.color = OutilsInterface.bleuGlace;
 
-        TMP_Text conseil = OutilsInterface.texte(racine.transform, "TexteConseil", "BOUGE LA SOURIS  ·  RELÂCHE Q POUR ÉQUIPER", 20f, TextAlignmentOptions.Center, new Vector2(0.3f, 0.05f), new Vector2(0.7f, 0.11f));
+        TMP_Text conseil = OutilsInterface.texte(racine.transform, "TexteConseil", "BOUGE LA SOURIS  ·  RELÂCHE Q POUR ÉQUIPER  ·  TOUCHES 1 À 8  ·  MOLETTE", 20f, TextAlignmentOptions.Center, new Vector2(0.25f, 0.03f), new Vector2(0.75f, 0.09f));
         conseil.color = OutilsInterface.blanc;
 
         racine.SetActive(false);
@@ -180,12 +199,111 @@ public static class ConstructeurArmes
         roueSerialisee.FindProperty("panneauRoue").objectReferenceValue = racine;
         roueSerialisee.FindProperty("texteNomArme").objectReferenceValue = nomArme;
         SerializedProperty casesArmes = roueSerialisee.FindProperty("casesArmes");
-        casesArmes.arraySize = 4;
-        for (int index = 0; index < 4; index++)
+        casesArmes.arraySize = nombreDeTypes;
+        for (int index = 0; index < nombreDeTypes; index++)
         {
             casesArmes.GetArrayElementAtIndex(index).objectReferenceValue = cases[index];
         }
         roueSerialisee.ApplyModifiedProperties();
+    }
+
+    // Instancie les 8 modèles FBX sous la main droite (ceux qui manquent sont ignorés), sans collider, et remplit modelesArmes
+    public static void preparerModelesArmes(Transform mainDroite, SystemeArmes systeme)
+    {
+        if (mainDroite == null || systeme == null)
+        {
+            Debug.LogError("ConstructeurArmes : main droite ou SystemeArmes manquant.");
+            return;
+        }
+
+        Vector3[] positions = new Vector3[nombreDeTypes];
+        Vector3[] rotations = new Vector3[nombreDeTypes];
+        for (int index = 1; index < nombreDeTypes; index++)
+        {
+            bool armeDeMelee = index <= 3;
+            positions[index] = armeDeMelee ? new Vector3(0f, 0.06f, 0.02f) : new Vector3(0f, 0.08f, 0.03f);
+            rotations[index] = armeDeMelee ? new Vector3(0f, 0f, 90f) : new Vector3(-90f, 0f, 90f);
+        }
+
+        GameObject[] modeles = new GameObject[nombreDeTypes];
+        string manquants = "";
+        for (int index = 1; index < nombreDeTypes; index++)
+        {
+            string nomObjet = "Arme_" + nomsDesArmes[index];
+            Transform existant = mainDroite.Find(nomObjet);
+            GameObject arme = null;
+            if (existant != null)
+            {
+                arme = existant.gameObject;
+            }
+            else
+            {
+                GameObject fichier = AssetDatabase.LoadAssetAtPath<GameObject>(dossierModeles + fichiersModeles[index]);
+                if (fichier == null)
+                {
+                    manquants = manquants + " " + fichiersModeles[index];
+                    continue;
+                }
+                arme = (GameObject)PrefabUtility.InstantiatePrefab(fichier);
+                arme.name = nomObjet;
+                arme.transform.SetParent(mainDroite, false);
+            }
+
+            arme.transform.localPosition = positions[index];
+            arme.transform.localEulerAngles = rotations[index];
+            foreach (Collider collisionneur in arme.GetComponentsInChildren<Collider>())
+            {
+                Object.DestroyImmediate(collisionneur);
+            }
+            arme.SetActive(false);
+            modeles[index] = arme;
+        }
+
+        systeme.modelesArmes = modeles;
+        systeme.prefabCone = construirePrefabCone();
+        EditorUtility.SetDirty(systeme);
+        if (manquants != "")
+        {
+            Debug.LogWarning("ConstructeurArmes : modèles manquants (ignorés) :" + manquants);
+        }
+        Debug.Log("ConstructeurArmes : modèles d'armes placés dans la main droite.");
+    }
+
+    // Cône orange physique (Rigidbody + ProjectileCone), sauvegardé en prefab
+    private static GameObject construirePrefabCone()
+    {
+        creerDossier(dossierPrefabs);
+        creerDossier(dossierMateriaux);
+
+        string cheminMateriel = dossierMateriaux + "/Mat_ConeOrange.mat";
+        Material materiel = AssetDatabase.LoadAssetAtPath<Material>(cheminMateriel);
+        if (materiel == null)
+        {
+            Shader nuanceur = Shader.Find("HDRP/Lit");
+            if (nuanceur != null)
+            {
+                materiel = new Material(nuanceur);
+                materiel.SetColor("_BaseColor", new Color32(0xFF, 0x7A, 0x1A, 255));
+                AssetDatabase.CreateAsset(materiel, cheminMateriel);
+            }
+        }
+
+        GameObject cone = ProjectileCone.creerCone(materiel);
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(cone, dossierPrefabs + "/Projectile_Cone.prefab");
+        Object.DestroyImmediate(cone);
+        return prefab;
+    }
+
+    private static void creerDossier(string chemin)
+    {
+        if (AssetDatabase.IsValidFolder(chemin))
+        {
+            return;
+        }
+        int dernierSlash = chemin.LastIndexOf('/');
+        string parent = chemin.Substring(0, dernierSlash);
+        creerDossier(parent);
+        AssetDatabase.CreateFolder(parent, chemin.Substring(dernierSlash + 1));
     }
 
     private static void assignerTexte(SerializedObject cible, string champ, Transform racine, string nomEnfant)

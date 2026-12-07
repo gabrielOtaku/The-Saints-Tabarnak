@@ -6,7 +6,6 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Répliques : sous-titre en bas si le personnage est proche, sinon encadré façon Borderlands
-// (portrait + nom + texte qui s'écrit) à gauche de la mini-carte. Gère aussi le texte d'aide.
 public class BoiteDialogue : MonoBehaviour
 {
     public static BoiteDialogue instance;
@@ -85,7 +84,6 @@ public class BoiteDialogue : MonoBehaviour
 
         if (!repliqueAffichee) { return; }
 
-        // unscaledDeltaTime : le temps continue même si le jeu est en pause (timeScale = 0)
         tempsRestant -= Time.unscaledDeltaTime;
 
         if (repliqueDistanteEnCours)
@@ -190,7 +188,6 @@ public class BoiteDialogue : MonoBehaviour
         nomsEnAttente.RemoveAt(0);
         textesEnAttente.RemoveAt(0);
 
-        // Plus la réplique est longue, plus elle reste longtemps (entre le minimum et le maximum)
         tempsRestant = Mathf.Clamp((nom.Length + texte.Length + 3) * secondesParCaractere, dureeMinimum, dureeMaximum);
         repliqueAffichee = true;
 
@@ -311,7 +308,6 @@ public class BoiteDialogue : MonoBehaviour
         {
             if (string.Equals(clesPortraits[index], cle, System.StringComparison.OrdinalIgnoreCase)) { return portraits[index]; }
         }
-        // « InspecteurSaaq » trouve le portrait « Inspecteur »
         for (int index = 0; index < clesPortraits.Length && index < portraits.Length; index++)
         {
             if (!string.IsNullOrEmpty(clesPortraits[index]) && cle.StartsWith(clesPortraits[index], System.StringComparison.OrdinalIgnoreCase)) { return portraits[index]; }

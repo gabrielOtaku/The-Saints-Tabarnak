@@ -21,7 +21,6 @@ public class Projectile : MonoBehaviour
 
         float distanceParcourue = vitesse * Time.deltaTime;
 
-        // Un rayon devant le projectile évite de traverser un mur mince quand il va vite
         RaycastHit impactRayon;
         if (Physics.Raycast(transform.position, transform.forward, out impactRayon, distanceParcourue, ~0, QueryTriggerInteraction.Ignore))
         {

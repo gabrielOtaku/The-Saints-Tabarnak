@@ -18,7 +18,7 @@ public class DonneesMission
     public bool estTerminee;
 }
 
-public enum EtapeTutoriel { Saut, ApresSaut, Magasin, SuperSaut, SuperCourse, Fin }
+public enum EtapeTutoriel { Saut, ApresSaut, Liberation, ApresLiberation, Magasin, SuperSaut, SuperCourse, Fin }
 
 // Gère les 6 missions (numérotées de 1 à 6). missionActuelle vaut -1 quand aucune mission n'est en cours.
 public class GestionnaireMissions : MonoBehaviour
@@ -39,6 +39,7 @@ public class GestionnaireMissions : MonoBehaviour
     [Header("Tutoriel")]
     [SerializeField][Range(2.0f, 10.0f)] private float hauteurSuperSaut = 4.0f;
     [SerializeField][Range(2.0f, 15.0f)] private float distanceArriveeMarqueur = 6.0f;
+    [SerializeField][Range(1, 30)] private int nombreConesALiberer = 10;
 
     public int missionActuelle = -1;
 
@@ -51,22 +52,24 @@ public class GestionnaireMissions : MonoBehaviour
     private EtapeTutoriel etapeTutoriel;
     private float minuterieTutoriel;
     private string objectifTutoriel = "Saute (Espace)";
+    private GenerateurEnnemis generateurSousSol;
+    private Transform grandConeVivant;
+    private float minuterieRechercheGrandCone;
     private float hauteurDecollage;
-    private bool mesureDuSautEnCours;
-    private float tempsDepuisDecollage;
 
     private AffichageJoueur affichageJoueur;
     private GameObject joueur;
     private Rigidbody rigidBodyJoueur;
 
     private string repliqueSautRate = "C'était un saut, ça? J'ai vu des nids-de-poule plus ambitieux.";
+    private string repliqueBatteSaumon = "Ça, c'est la Batte-saumon sauvage. Un objet bogué : ton formulaire de la SAAQ a planté pendant la création du personnage, pis la matrice t'a donné un poisson avec des ambitions. Frappe avec. Lui aussi, il est pas content.";
+    private string repliqueTiGuyLibere = "Président! Tu m'as sauvé! Ça faisait trois jours que j'étais pogné en bas avec mes cartes de hockey pis une sécheuse qui chante. Les cônes m'avaient même offert un poste de gestionnaire. Descends, j'ai un petit cadeau pour toi. C'est pas légal, mais c'est pas illégal non plus : c'est québécois.";
     private string repliqueSuperSaut = "Félicitations. Tu sautes plus haut que les loyers à Montréal. Pis c'est pas peu dire.";
     private string repliqueSuperVitesse = "Pis maintenant tu cours plus vite qu'un col bleu qui entend « heures supplémentaires »… dans l'autre sens.";
     private string repliquePurificationGinette = "Merci Seigneur! Pis merci à toi aussi, j'imagine.";
-    private string repliquePurificationMaitre = "Nouveau pouvoir débloqué. Essaie-le pas sur les touristes. … Bon, juste un peu.";
+    private string repliquePurificationMaitre = "Clocher purifié. Ta vie maximale augmente. Essaie-la pas sur les touristes. … Bon, juste un peu.";
     private string repliqueVictoireJoueur = "Bonne Saint-Jean, gang!";
 
-    // On teste aussi la version avec le suffixe « .001 » (voir chercherObjetParNom)
     private string[] nomsMarqueurs = new string[]
     {
         "MissionMarker_M1_Tutoriel",
@@ -85,6 +88,7 @@ public class GestionnaireMissions : MonoBehaviour
     void Awake()
     {
         instance = this;
+        GestionnaireAttaques.reinitialiser();
 
         if (missions == null || missions.Length == 0)
         {
@@ -101,6 +105,8 @@ public class GestionnaireMissions : MonoBehaviour
     {
         trouverReferencesDeLaScene();
         desactiverTousLesGenerateurs();
+        trouverGenerateurSousSol();
+        if (generateurSousSol != null) { generateurSousSol.desactiver(); }
     }
 
     void Update()
@@ -240,6 +246,11 @@ public class GestionnaireMissions : MonoBehaviour
 
     public int ennemisRestants()
     {
+        if (missionActuelle == 1)
+        {
+            if (etapeTutoriel != EtapeTutoriel.Liberation) { return 0; }
+            return Mathf.Max(0, nombreConesALiberer - ennemisVaincus);
+        }
         if (!numeroEstValide(missionActuelle)) { return 0; }
         int restants = missions[missionActuelle - 1].nombreEnnemisAVaincre - ennemisVaincus;
         if (restants < 0) { restants = 0; }
@@ -268,7 +279,7 @@ public class GestionnaireMissions : MonoBehaviour
             etapeTutoriel = EtapeTutoriel.Saut;
             minuterieTutoriel = 0.0f;
             objectifTutoriel = "Saute (Espace)";
-            mesureDuSautEnCours = false;
+            donnerBatteSaumon();
         }
 
         if (numeroMission - 1 < difficulteParMission.Length)
@@ -278,7 +289,7 @@ public class GestionnaireMissions : MonoBehaviour
 
         trouverReferencesDeLaScene();
 
-        if (mission.generateur != null) { mission.generateur.activer(); }
+        if (mission.generateur != null && numeroMission != 1) { mission.generateur.activer(); }
 
         dire(mission.personnageBriefing, mission.repliqueDebut);
         afficherObjectif();
@@ -288,10 +299,15 @@ public class GestionnaireMissions : MonoBehaviour
     {
         if (ennemi == null) { return; }
         if (!numeroEstValide(missionActuelle)) { return; }
-        if (missionActuelle == 1) { return; }
+        IntelligenceEnnemi intelligenceEnnemi = ennemi.GetComponent<IntelligenceEnnemi>();
+        if (intelligenceEnnemi != null && intelligenceEnnemi.estEnnemiDeRue) { return; }
+        if (missionActuelle == 1)
+        {
+            compterEnnemiLiberation(ennemi);
+            return;
+        }
         if (ennemisDejaComptes.Contains(ennemi)) { return; }
 
-        // Mission 6 : seul le Grand Cône compte
         if (missionActuelle == 6)
         {
             IntelligenceEnnemi intelligence = ennemi.GetComponent<IntelligenceEnnemi>();
@@ -315,12 +331,39 @@ public class GestionnaireMissions : MonoBehaviour
         {
             if (mission.generateur != null) { mission.generateur.desactiver(); }
 
-            // Sans clocher à purifier (ou mission 6), la mission est finie
             if (!(missionActuelle != 6 && mission.clocherAssocie != null))
             {
                 terminerMission(false);
             }
         }
+    }
+
+    private void compterEnnemiLiberation(GameObject ennemi)
+    {
+        if (etapeTutoriel != EtapeTutoriel.Liberation) { return; }
+        if (ennemisDejaComptes.Contains(ennemi)) { return; }
+
+        ennemisDejaComptes.Add(ennemi);
+        ennemisVaincus++;
+
+        if (ennemisVaincus >= nombreConesALiberer)
+        {
+            objectifTutoriel = texteObjectifLiberation();
+            if (generateurSousSol != null) { generateurSousSol.desactiver(); }
+            dire("TI-GUY", repliqueTiGuyLibere);
+            etapeTutoriel = EtapeTutoriel.ApresLiberation;
+            minuterieTutoriel = 0.0f;
+        }
+        else
+        {
+            objectifTutoriel = texteObjectifLiberation();
+        }
+        afficherObjectif();
+    }
+
+    private string texteObjectifLiberation()
+    {
+        return "Libère le sous-sol de Ti-Guy : élimine les cônes (" + ennemisVaincus + "/" + nombreConesALiberer + ")";
     }
 
     public void clocherPurifie(Clocher clocher)
@@ -403,7 +446,9 @@ public class GestionnaireMissions : MonoBehaviour
         }
 
         Sante santeJoueur = joueur.GetComponent<Sante>();
-        if (santeJoueur != null) { santeJoueur.soigner(100); }
+        if (santeJoueur == null) { return; }
+        if (nomPouvoir == "Vie") { santeJoueur.augmenterVieMaximum(25f); }
+        else { santeJoueur.soigner(100); }
     }
 
     private void trouverJoueur()
@@ -463,7 +508,7 @@ public class GestionnaireMissions : MonoBehaviour
         }
     }
 
-    // Tutoriel : saut normal, magasin d'armes, super-saut, super-course jusqu'au marqueur de la mission 2
+    // Tutoriel : saut, libération du sous-sol de Ti-Guy, magasin, super-saut, super-course
     private void mettreAJourTutoriel()
     {
         if (etapeTutoriel == EtapeTutoriel.Saut)
@@ -480,21 +525,16 @@ public class GestionnaireMissions : MonoBehaviour
             if (minuterieTutoriel >= 1.2f)
             {
                 dire("MAÎTRE DU JEU", repliqueSautRate);
-                if (MagasinArmes.instance != null)
-                {
-                    etapeTutoriel = EtapeTutoriel.Magasin;
-                    objectifTutoriel = "Va au sous-sol de Ti-Guy (magasin d'armes)";
-                    afficherObjectif();
-                }
-                else
-                {
-                    commencerEtapeSuperSaut();
-                }
+                commencerEtapeLiberation();
             }
+        }
+        else if (etapeTutoriel == EtapeTutoriel.ApresLiberation)
+        {
+            minuterieTutoriel += Time.deltaTime;
+            if (minuterieTutoriel >= 1.5f) { commencerEtapeMagasin(); }
         }
         else if (etapeTutoriel == EtapeTutoriel.Magasin)
         {
-            // Le pistolet est offert au premier achat ; on attend que le magasin soit refermé
             if (MagasinArmes.instance == null || (MagasinArmes.instance.premierAchatFait && !MagasinArmes.instance.magasinOuvert))
             {
                 commencerEtapeSuperSaut();
@@ -510,6 +550,50 @@ public class GestionnaireMissions : MonoBehaviour
         }
     }
 
+    private void donnerBatteSaumon()
+    {
+        if (SystemeArmes.instance == null) { return; }
+        SystemeArmes.instance.ajouterArme(TypeArme.BatteSaumon);
+        SystemeArmes.instance.equiperArme(TypeArme.BatteSaumon);
+    }
+
+    private void trouverGenerateurSousSol()
+    {
+        if (generateurSousSol != null) { return; }
+        GameObject objetGenerateur = chercherObjetParNom("Generateur_SousSol_TiGuy");
+        if (objetGenerateur != null) { generateurSousSol = objetGenerateur.GetComponentInChildren<GenerateurEnnemis>(true); }
+    }
+
+    private void commencerEtapeLiberation()
+    {
+        trouverGenerateurSousSol();
+        if (generateurSousSol == null)
+        {
+            commencerEtapeMagasin();
+            return;
+        }
+
+        dire("MAÎTRE DU JEU", repliqueBatteSaumon);
+        etapeTutoriel = EtapeTutoriel.Liberation;
+        ennemisVaincus = 0;
+        ennemisDejaComptes.Clear();
+        objectifTutoriel = texteObjectifLiberation();
+        afficherObjectif();
+        generateurSousSol.activer();
+    }
+
+    private void commencerEtapeMagasin()
+    {
+        if (MagasinArmes.instance == null)
+        {
+            commencerEtapeSuperSaut();
+            return;
+        }
+        etapeTutoriel = EtapeTutoriel.Magasin;
+        objectifTutoriel = "Entre au sous-sol de Ti-Guy (E)";
+        afficherObjectif();
+    }
+
     private void commencerEtapeSuperSaut()
     {
         trouverJoueur();
@@ -519,13 +603,13 @@ public class GestionnaireMissions : MonoBehaviour
             if (deplacement != null) { deplacement.debloquerSuperSaut(); }
         }
         dire("MAÎTRE DU JEU", repliqueSuperSaut);
-        objectifTutoriel = "Essaie ton super-saut (Espace) : saute à " + hauteurSuperSaut + " m de haut";
+        objectifTutoriel = "Charge ton super-saut (maintiens Espace) : monte à " + hauteurSuperSaut + " m";
         afficherObjectif();
         etapeTutoriel = EtapeTutoriel.SuperSaut;
-        mesureDuSautEnCours = false;
+        hauteurDecollage = 0.0f;
     }
 
-    // La hauteur se mesure depuis la position de décollage, notée quand on appuie sur Espace au sol
+    // La hauteur se mesure depuis la dernière position immobile au sol (le saut chargé part au relâchement d'Espace)
     private void mesurerSuperSaut()
     {
         trouverJoueur();
@@ -534,25 +618,15 @@ public class GestionnaireMissions : MonoBehaviour
         float vitesseVerticale = 0.0f;
         if (rigidBodyJoueur != null) { vitesseVerticale = rigidBodyJoueur.linearVelocity.y; }
 
-        if (!entreeBloquee() && Input.GetKeyDown(KeyCode.Space) && Mathf.Abs(vitesseVerticale) < 0.5f)
+        if (Mathf.Abs(vitesseVerticale) < 0.1f)
         {
             hauteurDecollage = joueur.transform.position.y;
-            mesureDuSautEnCours = true;
-            tempsDepuisDecollage = 0.0f;
+            return;
         }
 
-        if (!mesureDuSautEnCours) { return; }
-
-        tempsDepuisDecollage += Time.deltaTime;
-        float hauteurAtteinte = joueur.transform.position.y - hauteurDecollage;
-
-        if (hauteurAtteinte >= hauteurSuperSaut)
+        if (joueur.transform.position.y - hauteurDecollage >= hauteurSuperSaut)
         {
             commencerEtapeSuperCourse();
-        }
-        else if (tempsDepuisDecollage > 0.5f && Mathf.Abs(vitesseVerticale) < 0.1f && hauteurAtteinte < 0.3f)
-        {
-            mesureDuSautEnCours = false;
         }
     }
 
@@ -579,7 +653,6 @@ public class GestionnaireMissions : MonoBehaviour
         Transform marqueurMission2 = null;
         if (missions.Length > 1) { marqueurMission2 = missions[1].marqueur; }
 
-        // Sans marqueur dans la scène, on termine après un délai pour ne pas bloquer le jeu
         if (marqueurMission2 == null)
         {
             minuterieTutoriel += Time.deltaTime;
@@ -593,6 +666,93 @@ public class GestionnaireMissions : MonoBehaviour
         {
             finirTutoriel();
         }
+    }
+
+    public Transform cibleActuelle()
+    {
+        if (missions == null) { return null; }
+
+        if (missionActuelle == -1)
+        {
+            for (int numero = 1; numero <= missions.Length; numero++)
+            {
+                if (missionEstDisponible(numero)) { return missions[numero - 1].marqueur; }
+            }
+            return null;
+        }
+
+        if (missionActuelle == 1)
+        {
+            if (etapeTutoriel == EtapeTutoriel.Liberation && generateurSousSol != null) { return generateurSousSol.transform; }
+            if (etapeTutoriel == EtapeTutoriel.ApresLiberation || etapeTutoriel == EtapeTutoriel.Magasin)
+            {
+                if (MagasinArmes.instance != null) { return MagasinArmes.instance.transform; }
+            }
+            if (etapeTutoriel == EtapeTutoriel.SuperCourse && missions.Length > 1) { return missions[1].marqueur; }
+            return null;
+        }
+
+        DonneesMission mission = missions[missionActuelle - 1];
+
+        if (missionActuelle == 6)
+        {
+            Transform grandCone = chercherGrandConeVivant();
+            if (grandCone != null) { return grandCone; }
+            return mission.marqueur;
+        }
+
+        if (ennemisRestants() <= 0 && mission.clocherAssocie != null) { return mission.clocherAssocie.transform; }
+        return mission.marqueur;
+    }
+
+    public string nomCibleActuelle()
+    {
+        if (cibleActuelle() == null) { return ""; }
+
+        if (missionActuelle == -1)
+        {
+            for (int numero = 1; numero <= missions.Length; numero++)
+            {
+                if (missionEstDisponible(numero)) { return missions[numero - 1].nom; }
+            }
+            return "";
+        }
+
+        if (missionActuelle == 1)
+        {
+            if (etapeTutoriel == EtapeTutoriel.Liberation) { return "Sous-sol de Ti-Guy"; }
+            if (etapeTutoriel == EtapeTutoriel.SuperCourse) { return missions[1].nom; }
+            return "Magasin de Ti-Guy";
+        }
+
+        if (missionActuelle == 6) { return "Grand Cône"; }
+        DonneesMission mission = missions[missionActuelle - 1];
+        if (ennemisRestants() <= 0 && mission.clocherAssocie != null) { return "Clocher"; }
+        return mission.nom;
+    }
+
+    private Transform chercherGrandConeVivant()
+    {
+        if (grandConeVivant != null)
+        {
+            Sante santeGrandCone = grandConeVivant.GetComponent<Sante>();
+            if (santeGrandCone == null || !santeGrandCone.estMort) { return grandConeVivant; }
+            grandConeVivant = null;
+        }
+
+        if (Time.time < minuterieRechercheGrandCone) { return null; }
+        minuterieRechercheGrandCone = Time.time + 1.0f;
+
+        IntelligenceEnnemi[] ennemis = FindObjectsByType<IntelligenceEnnemi>(FindObjectsSortMode.None);
+        foreach (IntelligenceEnnemi ennemi in ennemis)
+        {
+            if (ennemi.typeEnnemi != TypeEnnemi.GrandCone) { continue; }
+            Sante santeEnnemi = ennemi.GetComponent<Sante>();
+            if (santeEnnemi != null && santeEnnemi.estMort) { continue; }
+            grandConeVivant = ennemi.transform;
+            return grandConeVivant;
+        }
+        return null;
     }
 
     private void finirTutoriel()

@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 3420175836600791521}
   - component: {fileID: 8664380040617753500}
   - component: {fileID: 2328831454025236428}
-  - component: {fileID: 2832654988650403576}
+  - component: {fileID: 3364687662623850512}
   m_Layer: 0
   m_Name: P_Grand_Cone
   m_TagString: Ennemi
@@ -112,6 +112,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::IntelligenceEnnemi
   typeEnnemi: 4
   estActif: 1
+  estEnnemiDeRue: 0
   etatEnnemi: 0
   recompense: 0
   pointsDePatrouille: []
@@ -122,7 +123,7 @@ MonoBehaviour:
   generateurRenforts: {fileID: 0}
   distanceOrbiteMinimum: 4
   distanceOrbiteMaximum: 7
---- !u!114 &2832654988650403576
+--- !u!114 &3364687662623850512
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

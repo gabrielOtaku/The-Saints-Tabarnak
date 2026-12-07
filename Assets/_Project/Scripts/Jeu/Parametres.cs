@@ -5,7 +5,6 @@ using UnityEngine.Audio;
 // Réglages du joueur : inversion de l'axe Y de la souris et volumes (sauvegardés)
 public class Parametres : MonoBehaviour
 {
-    // Lue par CameraJoueur
     public static bool inversionAxeY;
 
     [Header("Éléments d'interface")]

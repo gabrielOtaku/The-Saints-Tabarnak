@@ -161,7 +161,6 @@ public class GestionnaireGlitch : MonoBehaviour
 
     private void commencerChampDeVision()
     {
-        // La caméra Cinemachine écrase le champ de vision de la vraie caméra : on modifie donc la Cinemachine
         cameraCinemachine = null;
         cameraPrincipale = null;
 

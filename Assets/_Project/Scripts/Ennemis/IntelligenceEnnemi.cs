@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 
-public enum TypeEnnemi { ConeTueur, DeneigeurZombie, InspecteurSAAQ, ColBleu, GrandCone }
+public enum TypeEnnemi { ConeTueur, DeneigeurZombie, InspecteurSAAQ, ColBleu, GrandCone, EliteGrandCone }
 
 public enum EtatEnnemi { Patrouille, Poursuite, Attaque, Mort }
 
@@ -12,12 +12,11 @@ public class IntelligenceEnnemi : MonoBehaviour
     [Header("Type d'ennemi")]
     public TypeEnnemi typeEnnemi;
     public bool estActif = true;
+    public bool estEnnemiDeRue = false;
     public EtatEnnemi etatEnnemi = EtatEnnemi.Patrouille;
-    // Argent donné au joueur à la mort (fixé selon le type)
     public int recompense;
 
     [Header("Patrouille")]
-    // Si la liste est vide, l'ennemi se promène au hasard autour de son point de départ
     public Transform[] pointsDePatrouille;
     [SerializeField][Range(2.0f, 20.0f)] private float rayonErrance = 8.0f;
     [SerializeField][Range(0.0f, 6.0f)] private float tempsAttentePatrouille = 2.0f;
@@ -27,7 +26,6 @@ public class IntelligenceEnnemi : MonoBehaviour
     [SerializeField] private Transform pointDeTir;
 
     [Header("Renforts (Col bleu)")]
-    // Si c'est vide, le script cherche le générateur le plus proche
     [SerializeField] private GenerateurEnnemis generateurRenforts;
 
     [Header("Orbite autour du joueur (ennemis sans jeton d'attaque)")]
@@ -49,6 +47,9 @@ public class IntelligenceEnnemi : MonoBehaviour
     private float dureeEtourdissement;
     private float dureePreparationMinimum = 0.4f;
     private float dureePreparationMaximum = 0.6f;
+    private float facteurDegatsCharge = 1.3f;
+    private float pauseApresChargeReussie;
+    private float delaiAvantPremiereAttaque;
 
     private NavMeshAgent agentNavigation;
     private Sante sante;
@@ -91,6 +92,7 @@ public class IntelligenceEnnemi : MonoBehaviour
     private bool enOrbite;
 
     private bool renfortsAppeles;
+    private bool premiereDetectionFaite;
     private int phaseActuelle = 1;
     private bool introBossDite;
     private bool repliqueMortJoueurDite;
@@ -111,6 +113,11 @@ public class IntelligenceEnnemi : MonoBehaviour
         minuteurSensOrbite = Random.Range(3.0f, 6.0f);
 
         appliquerReglagesDuType();
+
+        if (typeEnnemi != TypeEnnemi.GrandCone && GetComponent<RepliqueEnnemi>() == null)
+        {
+            gameObject.AddComponent<RepliqueEnnemi>();
+        }
     }
 
     private void Start()
@@ -134,7 +141,6 @@ public class IntelligenceEnnemi : MonoBehaviour
             }
         }
 
-        // Les ennemis ne commencent pas tous au même rythme
         minuteurAttaque = Random.Range(0.0f, 1.0f);
         minuteurTir = Random.Range(0.8f, Mathf.Max(1.0f, delaiEntreTirs));
         minuteurRechargeCharge = 2.0f;
@@ -165,6 +171,9 @@ public class IntelligenceEnnemi : MonoBehaviour
         degatsTir = 0.0f;
         porteeTir = 0.0f;
         dispersionTir = 0.0f;
+        facteurDegatsCharge = 1.3f;
+        pauseApresChargeReussie = 0.0f;
+        delaiAvantPremiereAttaque = 0.0f;
 
         switch (typeEnnemi)
         {
@@ -223,6 +232,23 @@ public class IntelligenceEnnemi : MonoBehaviour
                 recompense = 50;
                 break;
 
+            case TypeEnnemi.EliteGrandCone:
+                vieMaximumType = 450.0f;
+                vitesseBase = 2.4f;
+                degats = 22.0f;
+                porteeAttaque = 2.6f;
+                distanceDeDetection = 18.0f;
+                angleDeVue = 130.0f;
+                delaiEntreAttaques = 2.8f;
+                dureeEtourdissement = 0.2f;
+                dureePreparationMinimum = 0.7f;
+                dureePreparationMaximum = 0.7f;
+                facteurDegatsCharge = 1.0f;
+                pauseApresChargeReussie = 1.5f;
+                delaiAvantPremiereAttaque = 5.0f;
+                recompense = 150;
+                break;
+
             case TypeEnnemi.GrandCone:
                 vieMaximumType = 2400.0f;
                 porteeAttaque = 3.5f;
@@ -238,7 +264,6 @@ public class IntelligenceEnnemi : MonoBehaviour
 
         if (agentNavigation != null)
         {
-            // La rotation est faite par le script : l'ennemi peut marcher de côté en regardant le joueur
             agentNavigation.updateRotation = false;
             if (typeEnnemi != TypeEnnemi.InspecteurSAAQ) { agentNavigation.stoppingDistance = porteeAttaque * 0.6f; }
         }
@@ -372,6 +397,7 @@ public class IntelligenceEnnemi : MonoBehaviour
     public void alerter()
     {
         poursuiteForcee = true;
+        signalerPremiereDetection();
         if (etatEnnemi == EtatEnnemi.Patrouille) { etatEnnemi = EtatEnnemi.Poursuite; }
     }
 
@@ -453,7 +479,6 @@ public class IntelligenceEnnemi : MonoBehaviour
         if (distanceJoueur > distanceDeDetection) { return false; }
         if (!ligneLibre) { return false; }
 
-        // Très près, l'ennemi sent le joueur même dans son dos
         if (distanceJoueur < 2.5f) { return true; }
 
         Vector3 versJoueur = joueur.position - transform.position;
@@ -462,9 +487,18 @@ public class IntelligenceEnnemi : MonoBehaviour
         return angle <= angleDeVue / 2.0f;
     }
 
+    // L'élite prend son temps avant son premier coup : le joueur voit venir le mini-boss
+    private void signalerPremiereDetection()
+    {
+        if (premiereDetectionFaite) { return; }
+        premiereDetectionFaite = true;
+        if (delaiAvantPremiereAttaque > 0.0f) { minuteurAttaque = Mathf.Max(minuteurAttaque, delaiAvantPremiereAttaque); }
+    }
+
     private void passerEnPoursuite()
     {
         etatEnnemi = EtatEnnemi.Poursuite;
+        signalerPremiereDetection();
 
         if (typeEnnemi == TypeEnnemi.GrandCone && !introBossDite)
         {
@@ -548,7 +582,6 @@ public class IntelligenceEnnemi : MonoBehaviour
                 return;
             }
 
-            // Il demande le jeton un peu avant la fin de son temps de recharge, le temps de s'approcher
             if (minuteurAttaque <= 1.2f && GestionnaireAttaques.demanderJeton(gameObject))
             {
                 possedeJeton = true;
@@ -571,7 +604,6 @@ public class IntelligenceEnnemi : MonoBehaviour
 
         definirDestination(joueur.position, false);
 
-        // Un ennemi qui n'arrive pas à atteindre le joueur redonne son jeton
         minuteurJeton += Time.deltaTime;
         if (possedeJeton && minuteurJeton > 6.0f)
         {
@@ -644,7 +676,6 @@ public class IntelligenceEnnemi : MonoBehaviour
         }
         else
         {
-            // Obstacle : on change de côté
             sensOrbite = -sensOrbite;
             arreterAgent();
         }
@@ -655,7 +686,7 @@ public class IntelligenceEnnemi : MonoBehaviour
     {
         if (minuteurRechargeCharge > 0.0f || !ligneLibre) { return false; }
 
-        bool chargeDuZombie = (typeEnnemi == TypeEnnemi.DeneigeurZombie && distanceJoueur > 5.0f && distanceJoueur < 12.0f);
+        bool chargeDuZombie = ((typeEnnemi == TypeEnnemi.DeneigeurZombie || typeEnnemi == TypeEnnemi.EliteGrandCone) && distanceJoueur > 5.0f && distanceJoueur < 12.0f);
         bool chargeDuBoss = (typeEnnemi == TypeEnnemi.GrandCone && phaseActuelle == 3 && distanceJoueur > 6.0f && distanceJoueur < 25.0f);
         if (!chargeDuZombie && !chargeDuBoss) { return false; }
 
@@ -690,7 +721,6 @@ public class IntelligenceEnnemi : MonoBehaviour
             dureeDeCharge = 1.5f;
         }
 
-        // La direction est choisie une seule fois : le joueur peut se décaler
         Vector3 direction = joueur.position - transform.position;
         direction.y = 0.0f;
         float distanceJoueur = direction.magnitude;
@@ -723,7 +753,7 @@ public class IntelligenceEnnemi : MonoBehaviour
             if (Vector3.Angle(transform.forward, versJoueur) <= 80.0f)
             {
                 chargeAToucheLeJoueur = true;
-                infligerDegatsAuJoueur(degats * 1.3f);
+                infligerDegatsAuJoueur(degats * facteurDegatsCharge);
                 terminerCharge(true);
                 return;
             }
@@ -743,12 +773,11 @@ public class IntelligenceEnnemi : MonoBehaviour
 
         if (aTouche)
         {
-            minuteurAttaque = delaiAvecDifficulte(delaiEntreAttaques);
+            minuteurAttaque = delaiAvecDifficulte(delaiEntreAttaques) + pauseApresChargeReussie;
             rendreLeJeton();
         }
         else
         {
-            // Essoufflé : une courte pause pendant laquelle le joueur peut contre-attaquer
             minuteurAttaque = Mathf.Max(minuteurAttaque, 0.8f);
         }
     }
@@ -783,7 +812,6 @@ public class IntelligenceEnnemi : MonoBehaviour
             case ActionEnCours.PreparationCharge:
                 arreterAgent();
                 regardeLeJoueur = true;
-                // Dans le dernier tiers de la préparation, il ne se tourne plus : le joueur peut se décaler
                 rotationFigee = (minuteurAction < dureeAction * 0.35f);
                 if (minuteurAction <= 0.0f) { terminerPreparation(); }
                 break;
@@ -893,7 +921,6 @@ public class IntelligenceEnnemi : MonoBehaviour
         vieMemorisee = vieActuelle;
         if (!aEteTouche || sante.estMort) { return; }
 
-        // Touché dans le dos ou de loin : l'ennemi se met à poursuivre le joueur
         if (etatEnnemi == EtatEnnemi.Patrouille && joueurVivant)
         {
             alerter();
@@ -953,10 +980,10 @@ public class IntelligenceEnnemi : MonoBehaviour
         GestionnaireAttaques.rendreJeton(gameObject);
     }
 
-    // Le Col bleu appelle 2 renforts, une seule fois, sous 50 % de vie
+    // Le Col bleu et l'élite appellent 2 renforts, une seule fois, sous 50 % de vie
     private void verifierRenforts()
     {
-        if (typeEnnemi != TypeEnnemi.ColBleu || renfortsAppeles) { return; }
+        if ((typeEnnemi != TypeEnnemi.ColBleu && typeEnnemi != TypeEnnemi.EliteGrandCone) || renfortsAppeles) { return; }
         if (pourcentageDeVie() >= 0.5f) { return; }
 
         renfortsAppeles = true;
@@ -1115,6 +1142,10 @@ public class IntelligenceEnnemi : MonoBehaviour
         rendreLeJeton();
         if (agentNavigation.enabled && agentNavigation.isOnNavMesh) { agentNavigation.isStopped = true; }
         if (animateur != null) { animateur.SetFloat("Vitesse", 0.0f); }
+    }
+
+    public void direRepliqueDeMort()
+    {
         if (typeEnnemi == TypeEnnemi.GrandCone) { direReplique("Hé hé hé… hé… hé… …prends un numéro."); }
     }
 

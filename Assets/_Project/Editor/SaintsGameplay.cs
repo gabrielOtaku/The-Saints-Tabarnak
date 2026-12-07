@@ -1,6 +1,3 @@
-// Outil d'éditeur : branche tout le gameplay dans la scène Montreal_2037 en un clic.
-// Menu : Saints/5 - Brancher le gameplay (et Saints/6 - Cuire le NavMesh)
-// Il peut être relancé sans danger : il réutilise ce qui existe déjà et reconstruit l'interface.
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -51,7 +48,6 @@ public static class SaintsGameplay
         surface.collectObjects = CollectObjects.All;
         surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
         surface.layerMask = ~(1 << LayerMask.NameToLayer("UI"));
-        // Le joueur et les ennemis ne doivent pas faire de trous dans le NavMesh
         GameObject joueur = GameObject.FindGameObjectWithTag("Player");
         bool joueurActif = joueur != null && joueur.activeSelf;
         if (joueur != null) { joueur.SetActive(false); }
@@ -63,7 +59,6 @@ public static class SaintsGameplay
         Debug.Log("[Saints/6] NavMesh cuit : " + (surface.navMeshData != null ? surface.navMeshData.sourceBounds.ToString() : "aucune donnée"));
     }
 
-    // ---------- Outils généraux ----------
     static T recuperer<T>(GameObject objet) where T : Component
     {
         T composant = objet.GetComponent<T>();
@@ -110,7 +105,12 @@ public static class SaintsGameplay
             materiau = new Material(Shader.Find(emissif ? "HDRP/Unlit" : "HDRP/Lit"));
             AssetDatabase.CreateAsset(materiau, chemin);
         }
-        if (emissif) { materiau.SetColor("_UnlitColor", couleur); }
+        if (emissif)
+        {
+            materiau.SetColor("_UnlitColor", couleur);
+            materiau.SetColor("_EmissiveColor", couleur.linear * 3f);
+            materiau.SetFloat("_EmissiveExposureWeight", 0f);
+        }
         else { materiau.SetColor("_BaseColor", couleur); }
         EditorUtility.SetDirty(materiau);
         return materiau;
@@ -151,7 +151,6 @@ public static class SaintsGameplay
             {
                 object groupe = typeControleur.GetMethod("CreateNewGroup", tout).Invoke(controleur, new object[] { nomGroupe, false });
                 typeControleur.GetMethod("AddChildToParent", tout).Invoke(controleur, new object[] { groupe, groupePrincipal });
-                // La vue peut être vide sur un mixer neuf : ce n'est pas grave, le groupe existe quand même
                 try { typeControleur.GetMethod("AddGroupToCurrentView", tout).Invoke(controleur, new object[] { groupe }); } catch (Exception) { }
                 groupes.Add(groupe);
             }
@@ -163,7 +162,6 @@ public static class SaintsGameplay
                 typeControleur.GetMethod("AddExposedParameter", tout).Invoke(controleur, new object[] { chemin });
                 nomsExposes[identifiant.ToString()] = nomsParametres[index];
             }
-            // Renommer les paramètres exposés
             PropertyInfo proprieteExposes = typeControleur.GetProperty("exposedParameters", tout);
             Array parametres = (Array)proprieteExposes.GetValue(controleur);
             for (int index = 0; index < parametres.Length; index++)
@@ -199,7 +197,7 @@ public static class SaintsGameplay
         {
             GameObject visuel = (GameObject)PrefabUtility.InstantiatePrefab(modele);
             visuel.transform.SetParent(racine.transform, false);
-            visuel.transform.localScale = Vector3.one * 2f; // un peu plus grosse pour être visible
+            visuel.transform.localScale = Vector3.one * 2f;
         }
         SphereCollider zone = racine.AddComponent<SphereCollider>();
         zone.isTrigger = true;
@@ -232,7 +230,35 @@ public static class SaintsGameplay
         resultat[TypeEnnemi.ColBleu] = preparerEnnemiHumain(dossierPersos + "P_Col_Bleu.prefab", TypeEnnemi.ColBleu, null, null);
         resultat[TypeEnnemi.ConeTueur] = creerEnnemiCone("P_Cone_Tueur", "Cone_Tueur", TypeEnnemi.ConeTueur, 1.15f, 0.4f, null);
         resultat[TypeEnnemi.GrandCone] = creerEnnemiCone("P_Grand_Cone", "Grand_Cone", TypeEnnemi.GrandCone, 4.2f, 1.4f, prefabContravention);
+        resultat[TypeEnnemi.EliteGrandCone] = creerEliteGrandCone(dossierPersos + "P_Col_Bleu.prefab");
         return resultat;
+    }
+
+    // Un col bleu coiffé d'un casque-cône : l'élite du Grand Cône
+    static GameObject creerEliteGrandCone(string cheminColBleu)
+    {
+        string chemin = dossierPrefabs + "/Ennemis/P_Elite_Grand_Cone.prefab";
+        AssetDatabase.DeleteAsset(chemin);
+        if (!AssetDatabase.CopyAsset(cheminColBleu, chemin)) { journal.AppendLine("Élite : copie du col bleu impossible"); return null; }
+        GameObject elite = preparerEnnemiHumain(chemin, TypeEnnemi.EliteGrandCone, null, null);
+        GameObject contenu = PrefabUtility.LoadPrefabContents(chemin);
+        Animator animateur = contenu.GetComponentInChildren<Animator>();
+        GameObject modeleCasque = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Models/Ennemis/Casque_Cone.fbx");
+        if (animateur != null && animateur.isHuman && modeleCasque != null)
+        {
+            Transform tete = animateur.GetBoneTransform(HumanBodyBones.Head);
+            GameObject casque = (GameObject)PrefabUtility.InstantiatePrefab(modeleCasque);
+            casque.name = "Casque_Cone";
+            casque.transform.SetParent(contenu.transform, false);
+            casque.transform.position = tete.position + Vector3.up * 0.12f;
+            CasqueSurLaTete suivi = casque.AddComponent<CasqueSurLaTete>();
+            suivi.tete = tete;
+            foreach (Collider collision in casque.GetComponentsInChildren<Collider>()) { UnityEngine.Object.DestroyImmediate(collision); }
+        }
+        contenu.name = "P_Elite_Grand_Cone";
+        PrefabUtility.SaveAsPrefabAsset(contenu, chemin);
+        PrefabUtility.UnloadPrefabContents(contenu);
+        return elite != null ? AssetDatabase.LoadAssetAtPath<GameObject>(chemin) : null;
     }
 
     static void ajouterComposantsEnnemi(GameObject racine, TypeEnnemi type, float hauteur, float rayon, GameObject prefabProjectile)
@@ -288,7 +314,6 @@ public static class SaintsGameplay
         {
             GameObject visuel = (GameObject)PrefabUtility.InstantiatePrefab(modele);
             visuel.transform.SetParent(racine.transform, false);
-            // Pas de clips d'animation pour les cônes : on enlève l'Animator vide pour éviter les avertissements
             Animator animateurVide = visuel.GetComponent<Animator>();
             if (animateurVide != null) { UnityEngine.Object.DestroyImmediate(animateurVide); }
         }
@@ -307,7 +332,6 @@ public static class SaintsGameplay
         if (joueur == null) { journal.AppendLine("JOUEUR INTROUVABLE"); return null; }
         joueur.name = "JoueurPrincipal";
         joueur.tag = "Player";
-        // L'ancien script d'exercice cherche une "Camera Top" qui n'existe pas ici : on le retire du joueur
         foreach (MonoBehaviour script in joueur.GetComponents<MonoBehaviour>())
         {
             if (script != null && script.GetType().Name == "mainCharacter") { UnityEngine.Object.DestroyImmediate(script); }
@@ -323,7 +347,7 @@ public static class SaintsGameplay
         capsule.center = new Vector3(0f, 0.9f, 0f);
         Sante santeJoueur = recuperer<Sante>(joueur);
         SerializedObject santeSerialisee = new SerializedObject(santeJoueur);
-        santeSerialisee.FindProperty("pointsDeVieMaximum").floatValue = 150f; // le héros encaisse un peu plus
+        santeSerialisee.FindProperty("pointsDeVieMaximum").floatValue = 150f;
         santeSerialisee.ApplyModifiedPropertiesWithoutUndo();
         recuperer<DeplacementJoueur>(joueur);
         CombatJoueur combat = recuperer<CombatJoueur>(joueur);
@@ -342,7 +366,6 @@ public static class SaintsGameplay
         if (cameraJoueur == null) { journal.AppendLine("Caméra CM_Joueur_3ePersonne introuvable"); return; }
         foreach (MonoBehaviour script in cameraJoueur.GetComponents<MonoBehaviour>())
         {
-            // CameraJoueur lit la souris lui-même (avec l'inversion Y du menu)
             if (script.GetType().Name == "CinemachineInputAxisController") { script.enabled = false; }
         }
         recuperer<CameraJoueur>(cameraJoueur);
@@ -414,17 +437,16 @@ public static class SaintsGameplay
         if (gestionnaire.missions == null || gestionnaire.missions.Length == 0) { gestionnaire.remplirMissionsParDefaut(); }
 
         string[] debutsMarqueurs = { "MissionMarker_M1_Tutoriel", "MissionMarker_M2_Fraude", "MissionMarker_M3_Depanneur", "MissionMarker_M4_Chantier", "MissionMarker_M5_Demenagement", "MissionMarker_M6_Dernier" };
-        // Ennemis de chaque mission (index 0 = M1)
         TypeEnnemi[][] ennemisParMission =
         {
             new[] { TypeEnnemi.ConeTueur },
             new[] { TypeEnnemi.InspecteurSAAQ, TypeEnnemi.ConeTueur },
             new[] { TypeEnnemi.DeneigeurZombie, TypeEnnemi.ConeTueur },
-            new[] { TypeEnnemi.ConeTueur, TypeEnnemi.ColBleu, TypeEnnemi.ConeTueur },
-            new[] { TypeEnnemi.ColBleu, TypeEnnemi.DeneigeurZombie, TypeEnnemi.InspecteurSAAQ },
+            new[] { TypeEnnemi.ConeTueur, TypeEnnemi.ColBleu, TypeEnnemi.ConeTueur, TypeEnnemi.EliteGrandCone },
+            new[] { TypeEnnemi.ColBleu, TypeEnnemi.DeneigeurZombie, TypeEnnemi.InspecteurSAAQ, TypeEnnemi.EliteGrandCone },
             new[] { TypeEnnemi.GrandCone }
         };
-        string[] pouvoirs = { "", "Vie", "SuperSaut", "SuperVitesse", "Vie", "" };
+        string[] pouvoirs = { "", "Vie", "Vie", "Vie", "Vie", "" };
         Material materiauBalise = materiauUni("M_BaliseMission", new Color(1f, 0.55f, 0.1f), true);
         Material materiauClocher = materiauUni("M_BaliseClocher", new Color(0.4f, 0.75f, 1f), true);
 
@@ -441,7 +463,6 @@ public static class SaintsGameplay
             declencheur.numeroMission = numeroMission;
             ajouterBalise(objetMarqueur, materiauBalise, new Color(1f, 0.55f, 0.1f));
 
-            // Le tutoriel (M1) n'a pas d'ennemis : on enlève un éventuel ancien générateur
             if (numeroMission == 1)
             {
                 Transform ancienGenerateur = objetMarqueur.transform.Find("Generateur_M1");
@@ -449,7 +470,6 @@ public static class SaintsGameplay
                 if (gestionnaire.missions.Length > 0) { gestionnaire.missions[0].marqueur = marqueur; gestionnaire.missions[0].generateur = null; }
                 continue;
             }
-            // Générateur d'ennemis avec 4 points d'apparition autour du marqueur
             GameObject objetGenerateur = enfant(objetMarqueur, "Generateur_M" + numeroMission);
             GenerateurEnnemis generateur = recuperer<GenerateurEnnemis>(objetGenerateur);
             List<GameObject> listePrefabs = new List<GameObject>();
@@ -476,7 +496,6 @@ public static class SaintsGameplay
                 gestionnaire.missions[index].generateur = numeroMission == 1 ? null : generateur;
             }
 
-            // Clocher des missions 2 à 5
             if (numeroMission >= 2 && numeroMission <= 5)
             {
                 Transform transformClocher = trouverMarqueur("MissionMarker_M" + numeroMission + "_Clocher");
@@ -501,13 +520,19 @@ public static class SaintsGameplay
     // Une colonne lumineuse visible de loin pour trouver les missions
     static void ajouterBalise(GameObject marqueur, Material materiau, Color couleur)
     {
-        if (marqueur.transform.Find("Balise") != null) { return; }
+        Transform baliseExistante = marqueur.transform.Find("Balise");
+        if (baliseExistante != null)
+        {
+            baliseExistante.localScale = new Vector3(1.4f, 40f, 1.4f);
+            baliseExistante.GetComponent<MeshRenderer>().sharedMaterial = materiau;
+            return;
+        }
         GameObject balise = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         balise.name = "Balise";
         UnityEngine.Object.DestroyImmediate(balise.GetComponent<Collider>());
         balise.transform.SetParent(marqueur.transform, false);
         balise.transform.localPosition = new Vector3(0f, 40f, 0f);
-        balise.transform.localScale = new Vector3(0.6f, 40f, 0.6f);
+        balise.transform.localScale = new Vector3(1.4f, 40f, 1.4f);
         balise.GetComponent<MeshRenderer>().sharedMaterial = materiau;
         balise.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         Light lumiere = new GameObject("LumiereBalise").AddComponent<Light>();

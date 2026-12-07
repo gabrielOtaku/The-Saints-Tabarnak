@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.UI;
 
 // Mini-carte en haut à droite (image dessinée centrée sur le joueur) et carte entière du téléphone.
@@ -12,6 +14,7 @@ public class MiniCarte : MonoBehaviour
     public RectTransform conteneurIcones;
     public RectTransform fleche;
     public GameObject contenu;
+    public RectTransform conteneurTrace;
 
     [Header("Mode")]
     public bool carteComplete;
@@ -33,11 +36,25 @@ public class MiniCarte : MonoBehaviour
     [Range(500.0f, 1500.0f)] public float metresVisiblesMaximum = 900.0f;
     [SerializeField][Range(100.0f, 1500.0f)] private float metresVisibles = 350.0f;
 
+    [Header("Tracé GPS")]
+    [SerializeField][Range(2.0f, 12.0f)] private float epaisseurTrace = 6.0f;
+    [SerializeField] private Color couleurTrace = new Color(1.0f, 0.478f, 0.102f, 1.0f);
+    [SerializeField][Range(0.1f, 2.0f)] private float delaiRecalculTrace = 0.5f;
+
     private static Vector2 minimumMonde = new Vector2(-1220.0f, -700.0f);
     private static Vector2 maximumMonde = new Vector2(1090.0f, 790.0f);
 
     private RectTransform[] iconesCreees;
     private Transform joueur;
+
+    private const int segmentsMaximum = 400;
+    private List<Image> segmentsTrace = new List<Image>();
+    private int segmentsUtilises;
+    private NavMeshPath cheminNavigation;
+    private Vector3[] coinsChemin;
+    private bool traceEnLigneDroite;
+    private float prochainCalculTrace;
+    private Transform cibleTrace;
 
     // Position du monde sur la carte, entre 0 et 1 dans les deux sens
     public static Vector2 positionSurCarte(Vector3 positionMonde)
@@ -51,6 +68,7 @@ public class MiniCarte : MonoBehaviour
 
     void Awake()
     {
+        cheminNavigation = new NavMeshPath();
         minimumMonde = coinMondeMinimum;
         maximumMonde = coinMondeMaximum;
         if (!carteComplete) { instance = this; }
@@ -85,6 +103,7 @@ public class MiniCarte : MonoBehaviour
 
         mettreAJourFleche();
         mettreAJourIcones();
+        mettreAJourTrace();
     }
 
     private void chercherJoueur()
@@ -200,8 +219,8 @@ public class MiniCarte : MonoBehaviour
         }
     }
 
-    // Position en pixels dans le cadre ; hors du cadre de la mini-carte, l'icône reste collée au bord
-    private Vector2 positionDansCadre(Vector3 positionMonde)
+    // Position en pixels dans le cadre, sans limite (sert au tracé GPS)
+    private Vector2 positionBrute(Vector3 positionMonde)
     {
         Vector2 tailleCadre = conteneurIcones != null ? conteneurIcones.rect.size : new Vector2(300.0f, 300.0f);
 
@@ -212,7 +231,16 @@ public class MiniCarte : MonoBehaviour
         }
 
         float pixelsParMetre = tailleCadre.x / metresVisibles;
-        Vector2 decalage = new Vector2(positionMonde.x - joueur.position.x, positionMonde.z - joueur.position.z) * pixelsParMetre;
+        return new Vector2(positionMonde.x - joueur.position.x, positionMonde.z - joueur.position.z) * pixelsParMetre;
+    }
+
+    // Hors du cadre de la mini-carte, l'icône reste collée au bord
+    private Vector2 positionDansCadre(Vector3 positionMonde)
+    {
+        Vector2 decalage = positionBrute(positionMonde);
+        if (carteComplete) { return decalage; }
+
+        Vector2 tailleCadre = conteneurIcones != null ? conteneurIcones.rect.size : new Vector2(300.0f, 300.0f);
         float demiTaille = tailleCadre.x * 0.5f - tailleIcone * 0.5f;
 
         if (cadreRond)
@@ -225,5 +253,141 @@ public class MiniCarte : MonoBehaviour
             decalage.y = Mathf.Clamp(decalage.y, -demiTaille, demiTaille);
         }
         return decalage;
+    }
+
+    // Tracé GPS : chemin du NavMesh recalculé toutes les 0.5 s, dessiné avec des segments d'image réutilisés
+    private void mettreAJourTrace()
+    {
+        RectTransform parentTrace = conteneurTrace != null ? conteneurTrace : conteneurIcones;
+        if (parentTrace == null) { return; }
+
+        Transform cible = null;
+        if (GestionnaireMissions.instance != null) { cible = GestionnaireMissions.instance.cibleActuelle(); }
+        if (cible == null)
+        {
+            cibleTrace = null;
+            coinsChemin = null;
+            cacherSegmentsInutilises(0);
+            return;
+        }
+
+        if (cible != cibleTrace || Time.time >= prochainCalculTrace)
+        {
+            cibleTrace = cible;
+            prochainCalculTrace = Time.time + delaiRecalculTrace;
+            calculerChemin(cible);
+        }
+
+        segmentsUtilises = 0;
+        if (traceEnLigneDroite || coinsChemin == null)
+        {
+            dessinerPointille(joueur.position, cible.position);
+        }
+        else
+        {
+            Vector3 precedent = joueur.position;
+            for (int index = 1; index < coinsChemin.Length; index++)
+            {
+                placerSegment(positionBrute(precedent), positionBrute(coinsChemin[index]));
+                precedent = coinsChemin[index];
+            }
+        }
+        cacherSegmentsInutilises(segmentsUtilises);
+    }
+
+    private void calculerChemin(Transform cible)
+    {
+        traceEnLigneDroite = true;
+        coinsChemin = null;
+
+        NavMeshHit depart;
+        NavMeshHit arrivee;
+        if (!NavMesh.SamplePosition(joueur.position, out depart, 10.0f, NavMesh.AllAreas)) { return; }
+        if (!NavMesh.SamplePosition(cible.position, out arrivee, 10.0f, NavMesh.AllAreas)) { return; }
+        if (!NavMesh.CalculatePath(depart.position, arrivee.position, NavMesh.AllAreas, cheminNavigation)) { return; }
+        if (cheminNavigation.status != NavMeshPathStatus.PathComplete) { return; }
+
+        coinsChemin = cheminNavigation.corners;
+        traceEnLigneDroite = coinsChemin.Length < 2;
+    }
+
+    private void dessinerPointille(Vector3 departMonde, Vector3 arriveeMonde)
+    {
+        Vector2 debut = positionBrute(departMonde);
+        Vector2 delta = positionBrute(arriveeMonde) - debut;
+        float longueur = delta.magnitude;
+        if (longueur < 0.01f) { return; }
+
+        Vector2 direction = delta / longueur;
+        float longueurTiret = epaisseurTrace * 2.5f;
+        float longueurEspace = epaisseurTrace * 1.8f;
+        for (float position = 0.0f; position < longueur; position += longueurTiret + longueurEspace)
+        {
+            float finTiret = Mathf.Min(position + longueurTiret, longueur);
+            placerSegment(debut + direction * position, debut + direction * finTiret);
+        }
+    }
+
+    private void placerSegment(Vector2 debut, Vector2 fin)
+    {
+        if (segmentsUtilises >= segmentsMaximum) { return; }
+        if (!carteComplete && !segmentEstVisible(debut, fin)) { return; }
+
+        Image segment = obtenirSegment(segmentsUtilises);
+        if (segment == null) { return; }
+        segmentsUtilises++;
+
+        Vector2 delta = fin - debut;
+        RectTransform rectangle = segment.rectTransform;
+        rectangle.anchoredPosition = (debut + fin) * 0.5f;
+        rectangle.sizeDelta = new Vector2(delta.magnitude + epaisseurTrace * 0.5f, epaisseurTrace);
+        rectangle.localEulerAngles = new Vector3(0.0f, 0.0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+        segment.color = couleurTrace;
+    }
+
+    // Visible si le segment passe assez près du centre de la mini-carte (le masque coupe le reste)
+    private bool segmentEstVisible(Vector2 debut, Vector2 fin)
+    {
+        Vector2 tailleCadre = conteneurIcones != null ? conteneurIcones.rect.size : new Vector2(300.0f, 300.0f);
+        float rayonVisible = tailleCadre.x * 0.5f * (cadreRond ? 1.0f : 1.42f) + epaisseurTrace;
+
+        Vector2 delta = fin - debut;
+        float longueurCarree = delta.sqrMagnitude;
+        if (longueurCarree < 0.0001f) { return debut.magnitude <= rayonVisible; }
+
+        float avancement = Mathf.Clamp01(Vector2.Dot(-debut, delta) / longueurCarree);
+        return (debut + delta * avancement).magnitude <= rayonVisible;
+    }
+
+    private Image obtenirSegment(int indexSegment)
+    {
+        if (indexSegment < segmentsTrace.Count)
+        {
+            Image existant = segmentsTrace[indexSegment];
+            if (existant != null && !existant.gameObject.activeSelf) { existant.gameObject.SetActive(true); }
+            return existant;
+        }
+
+        RectTransform parentTrace = conteneurTrace != null ? conteneurTrace : conteneurIcones;
+        GameObject objetSegment = new GameObject("Segment_" + segmentsTrace.Count, typeof(RectTransform), typeof(Image));
+        objetSegment.transform.SetParent(parentTrace, false);
+
+        RectTransform rectangle = objetSegment.GetComponent<RectTransform>();
+        rectangle.anchorMin = new Vector2(0.5f, 0.5f);
+        rectangle.anchorMax = new Vector2(0.5f, 0.5f);
+        rectangle.pivot = new Vector2(0.5f, 0.5f);
+
+        Image image = objetSegment.GetComponent<Image>();
+        image.raycastTarget = false;
+        segmentsTrace.Add(image);
+        return image;
+    }
+
+    private void cacherSegmentsInutilises(int premierInutilise)
+    {
+        for (int index = premierInutilise; index < segmentsTrace.Count; index++)
+        {
+            if (segmentsTrace[index] != null && segmentsTrace[index].gameObject.activeSelf) { segmentsTrace[index].gameObject.SetActive(false); }
+        }
     }
 }

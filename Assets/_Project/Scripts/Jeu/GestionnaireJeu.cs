@@ -25,7 +25,6 @@ public class GestionnaireJeu : MonoBehaviour
     [Header("Tests")]
     [SerializeField] private bool demarrerSansMenuPourTester = false;
 
-    // Survit au rechargement de la scène : force le menu après une fin de partie
     private static bool retourVersMenuDemande = false;
 
     private void Awake()
@@ -72,7 +71,6 @@ public class GestionnaireJeu : MonoBehaviour
 
         if (etatActuel == EtatJeu.Jeu)
         {
-            // Échap ferme d'abord les paramètres du téléphone, puis l'interface ouverte, sinon pause
             if (menuPrincipal != null && menuPrincipal.sousPanneauOuvert())
             {
                 menuPrincipal.boutonRetour();
@@ -203,7 +201,6 @@ public class GestionnaireJeu : MonoBehaviour
     public void quitterLeJeu()
     {
 #if UNITY_EDITOR
-        // Application.Quit ne fait rien dans l'éditeur
         UnityEditor.EditorApplication.isPlaying = false;
 #endif
         Application.Quit();
