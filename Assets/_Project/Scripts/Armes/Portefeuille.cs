@@ -5,7 +5,7 @@ public class Portefeuille : MonoBehaviour
 {
     public static Portefeuille instance;
 
-    public int argent = 50;
+    public int argent = 99999;
 
     private void Awake()
     {

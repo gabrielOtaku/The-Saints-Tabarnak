@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
-// Combat du joueur : poing, pied, armes de mêlée et armes à feu. À mettre sur JoueurPrincipal.
+// Combat du joueur : poing, pied, armes de mêlée et armes à feu.
 public class CombatJoueur : MonoBehaviour
 {
     [Header("Mains nues")]

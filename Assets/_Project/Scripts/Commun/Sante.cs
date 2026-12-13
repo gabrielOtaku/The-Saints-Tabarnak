@@ -5,7 +5,7 @@ using UnityEngine.AI;
 public class Sante : MonoBehaviour
 {
     [Header("Vie")]
-    [SerializeField] private float pointsDeVieMaximum = 100f;
+    [SerializeField] private float pointsDeVieMaximum = 100f; //Points de vie personnage
 
     [Header("Joueur")]
     [Tooltip("Après un coup reçu, le joueur est invulnérable ce temps (en secondes)")]

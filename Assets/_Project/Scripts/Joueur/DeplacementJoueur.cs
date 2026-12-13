@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Déplacement du joueur : marche, course, saut (chargé avec le super-saut), murs, rotation douce, relatif à la caméra.
+// Déplacement du joueur : marche, course, saut (chargé avec le super-saut).
 public class DeplacementJoueur : MonoBehaviour
 {
     [Header("Vitesses (mètres par seconde)")]

@@ -1,7 +1,7 @@
 using UnityEngine;
 using Unity.Cinemachine;
 
-// Caméra de 3e personne à la souris. À mettre sur CM_Joueur_3ePersonne (CinemachineCamera + CinemachineOrbitalFollow).
+// Caméra de 3e personne. 
 public class CameraJoueur : MonoBehaviour
 {
     [Header("Sensibilité de la souris")]

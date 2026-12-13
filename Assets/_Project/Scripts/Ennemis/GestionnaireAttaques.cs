@@ -5,7 +5,7 @@ public static class GestionnaireAttaques
 {
     public static float multiplicateurDifficulte = 1f;
 
-    public static int nombreMaximumAttaquants = 2;
+    public static int nombreMaximumAttaquants = 6;
 
     private static List<GameObject> detenteursDeJeton = new List<GameObject>();
 

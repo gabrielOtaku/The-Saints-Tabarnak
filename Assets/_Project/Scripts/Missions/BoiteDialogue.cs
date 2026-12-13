@@ -5,7 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Répliques : sous-titre en bas si le personnage est proche, sinon encadré façon Borderlands
+// Répliques : sous-titre en bas si le personnage est proche, sinon encadré en haut
 public class BoiteDialogue : MonoBehaviour
 {
     public static BoiteDialogue instance;
